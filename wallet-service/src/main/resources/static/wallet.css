@@ -43,8 +43,6 @@ button svg{width:21px;height:21px;flex:none}
 .primary{background:var(--green);color:white;margin-top:22px}
 .soft,.circle,.plain{background:var(--mint);color:var(--green)}
 .link,.text{color:var(--green)}
-.divider{display:flex;align-items:center;gap:14px;color:var(--muted);font-size:13px;margin:2px 0 14px}
-.divider:before,.divider:after{content:'';flex:1;background:var(--line);height:1px}
 #login small,#account small,#activity>small{text-align:center;margin-top:12px}
 #desk{padding:6px 6% 15px}
 header{margin:5px 0 22px;min-height:48px}

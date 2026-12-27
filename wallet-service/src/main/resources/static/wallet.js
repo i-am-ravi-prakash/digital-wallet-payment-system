@@ -17,7 +17,6 @@ const icons={
   activity:'M3 12a9 9 0 1 0 9-9 9 9 0 0 0-8 5M3 3v6h6M12 7v5l3 2',
   copy:'M9 8h12v13H9zM5 16H3V3h12v2',
   person:'M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21a8 7 0 0 1 16 0',
-  people:'M12 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M1 20a7 6 0 0 1 14 0M16 4a4 4 0 0 1 0 8m1 3q5 0 5 5'
 };
 for(const button of document.querySelectorAll('[data-icon]')){
   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
@@ -168,14 +167,6 @@ el('login').onsubmit=e=>{
     if(registering) notify('Save '+user.mobile+' for your next sign-in.');
   });
 };
-el('demo').onclick=()=>run(async()=>{
-  const create=fullName=>api('auth/register',{fullName,password:crypto.randomUUID()});
-  accounts=await Promise.all([create('Ravi Prakash'),create('Amit Kumar')]);
-  user=accounts[0];
-  await api('transfers/deposit',{amount:50000});
-  await enter();
-  notify('₹500 deposit started. Switch wallets in Account.');
-});
 el('logout').onclick=()=>{sessionStorage.clear();location.reload();};
 el('identity').onchange=e=>run(async()=>{
   user=accounts.find(person=>person.id===e.target.value);

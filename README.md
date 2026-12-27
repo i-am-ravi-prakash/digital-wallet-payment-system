@@ -12,16 +12,16 @@ Start Docker Desktop. Install JDK 21, Python 3, curl and OpenSSL. Open this fold
 ./scripts/start.sh
 ```
 
-Open [Rupee at localhost:8090](http://127.0.0.1:8090). Select **Try two demo wallets**. The app registers two synthetic users and initiates a ₹500 deposit for Ravi. Each simulated bank account starts with ₹10,000. Allow a few seconds for bank settlement.
+Open [Rupee at localhost:8090](http://127.0.0.1:8090). Sign in or select **Create a wallet**. For the walkthrough, create two fictional wallets (Ravi and Amit) in separate browser tabs. Save each assigned mobile number. Each simulated bank account starts with ₹10,000. In Ravi’s wallet, use **Add** to deposit ₹500 and allow a few seconds for settlement.
 
 Each new or existing wallet has a unique simulated 10-digit Indian mobile number. Tap the copy icon next to the mobile number on the balance card to share the digits. For **Send** or **Request**, enter the other wallet's number without +91 or spaces. Check the recipient name and mobile number in the confirmation prompt. These numbers are local aliases only. Never call or text them. Sign in with your assigned mobile number plus your password.
 
-1. Send ₹125.50 to Amit using his prefilled number. Ravi should have ₹374.50 available.
-2. Select **Request**, enter ₹25 and submit. Use **Account → Switch demo wallet** to switch to Amit, then choose **Requests → Incoming** and **Pay now**. Ravi should now have ₹399.50.
+1. Send ₹125.50 to Amit using his mobile number. Ravi should have ₹374.50 available.
+2. Select **Request**, enter ₹25 and submit. Switch to Amit’s tab, then choose **Requests → Incoming** and **Pay now**. Ravi should now have ₹399.50.
 3. Switch back to Ravi. Under **Withdraw**, choose **15 second delay** and withdraw ₹100. Available funds fall to ₹299.50 while ₹100 is on hold. After confirmation the hold clears and the simulated bank balance increases.
 4. Use **Add** to test a declined deposit or duplicate callback. Choose a date and a calendar period in **Activity** to inspect earlier attempts.
 
-Demo login tokens live in this tab and expire after one hour. Demo data remains in PostgreSQL. To return in another session, select **Create a wallet** and provide a fictional full name, optional test email and password. Save the mobile number displayed on the home screen for future sign-ins. Sign out to change accounts.
+Login tokens live in this tab and expire after one hour. Demo data remains in PostgreSQL. To return in another session, select **Create a wallet** and provide a fictional full name, optional test email and password. Save the mobile number displayed on the home screen for future sign-ins. Sign out to change accounts.
 
 ```bash
 docker compose ps
