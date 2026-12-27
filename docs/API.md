@@ -21,10 +21,11 @@ The first bank response can be PENDING. Poll the transaction by ID. Use the same
 
 | Method and route | Input or result |
 | --- | --- |
-| POST /auth/register or /auth/login | handle and password. Handles start with a lowercase letter and contain 3–32 lowercase letters, digits or underscores. Passwords require at least ten characters and at most 72 UTF-8 bytes. Returns one-hour bearer token. |
-| GET /wallets/me/balance | total, reserved, available, handle and currency |
+| POST /auth/register or /auth/login | handle and password. Handles start with a lowercase letter and contain 3–32 lowercase letters, digits or underscores. Passwords require at least ten characters and at most 72 UTF-8 bytes. Returns id, handle, mobile and a one-hour bearer token. |
+| GET /wallets/me/balance | total, reserved, available, handle, mobile and currency |
 | GET /bank-account | Simulated bank balance for the signed-in user |
-| POST /transfers/p2p | `{"peer":"amit_local","amount":500}` sends ₹5 |
+| POST /wallets/resolve | `{"mobile":"9000000002"}` returns the matching handle and mobile for confirmation |
+| POST /transfers/p2p | `{"peer":"9000000002","amount":500}` sends ₹5 |
 | POST /money-requests | Same body, asks the peer to pay the caller |
 | GET /money-requests/incoming or /outgoing | Latest 100 requests for that side |
 | POST /money-requests/{id}/accept or /reject | Payer only. Send `{}`. Acceptance returns the payment. |
@@ -48,3 +49,8 @@ History defaults to the current month. Set period to weekly, monthly, quarterly 
 | DUPLICATE | Send the same callback twice |
 
 The internal simulator requires a service token. The wallet sends collection orders to /internal/payments and withdrawal orders to /internal/bank/payouts. GET /internal/operations/{id} provides the recorded outcome. Only the wallet should call these routes in normal use.
+
+
+### Mobile addressing
+
+Use the recipient's assigned number in place of the example. Send it as a string of ten digits starting with 6–9, without +91 or separators. The authenticated lookup checks the number without moving money. The transfer and request endpoints resolve the number again and also accept the original handle in `peer` for compatibility. Keep the same address and payload on retries. Invalid format returns 400, an unknown wallet returns 404 and targeting yourself returns 409. Bank operations reject a peer.

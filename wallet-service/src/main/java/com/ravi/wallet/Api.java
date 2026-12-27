@@ -16,8 +16,10 @@ import org.springframework.web.server.ResponseStatusException;
 class Api {
     enum Kind { P2P, DEPOSIT, WITHDRAWAL, REQUEST }
     enum Fault { NORMAL, DECLINE, TIMEOUT, DELAY, DUPLICATE }
+    static final String MOBILE="[6-9][0-9]{9}";
+    record MobileLookup(@NotNull @Pattern(regexp=MOBILE) String mobile) {}
     record Instruction(@Min(1) @Max(Transfers.MAX) long amount,
-                       @Pattern(regexp="[a-z][a-z0-9_]{2,31}") String peer, Fault fault) {
+                       @Pattern(regexp=MOBILE+"|[a-z][a-z0-9_]{2,31}") String peer, Fault fault) {
         Instruction { if(fault==null) fault=Fault.NORMAL; }
     }
     private final Transfers transfers;
@@ -27,7 +29,13 @@ class Api {
 
     @GetMapping("/wallets/me/balance")
     Map<String,Object> balance(@RequestAttribute UUID user) {
-        return db.queryForMap("select handle,total,reserved,total-reserved as available,'INR' as currency from wallets where id=?",user);
+        return db.queryForMap("select handle,mobile,total,reserved,total-reserved as available,'INR' as currency from wallets where id=?",user);
+    }
+
+    @PostMapping("/wallets/resolve")
+    Object resolve(@RequestAttribute UUID user,@RequestBody @Valid MobileLookup input) {
+        var recipient=transfers.recipient(user,input.mobile());
+        return Map.of("handle",recipient.handle(),"mobile",input.mobile());
     }
 
     @PostMapping("/transfers/{type:p2p|deposit|withdrawal}")

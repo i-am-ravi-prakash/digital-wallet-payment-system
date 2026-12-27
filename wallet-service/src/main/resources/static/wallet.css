@@ -45,3 +45,5 @@ nav .active{color:var(--green);background:white;box-shadow:0 1px 5px #0002}
 aside{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);width:max-content;max-width:90vw;background:#133831;border-radius:12px;padding:14px 22px;color:white;box-shadow:0 4px 24px #0002}
 aside.error{background:#983c32}
 @media(max-width:780px){#welcome,.grid{display:block}.badge{display:none}.row{flex-wrap:wrap;gap:8px}.card,.balance{padding:19px}header>div{gap:5px}#identity{max-width:32vw}header{padding:12px 4%}.brand{font-size:20px}.balance b{font-size:15px}.entry>div{max-width:100%}}
+.balance .mobile{border-top:0;padding:0 0 18px;font-size:14px}
+.mobile #mobile{display:inline;user-select:all;font-variant-numeric:tabular-nums}

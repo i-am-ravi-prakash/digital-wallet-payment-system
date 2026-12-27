@@ -1,6 +1,6 @@
 # Digital Wallet & Payment Processing System
 
-A local INR wallet simulator with a browser console, two Spring Boot services and a Kafka receipt stream. Send a payment to a peer, approve a request from their side, or watch what happens when the bank accepts a withdrawal and its response arrives too late.
+A local INR wallet simulator with a browser console, two Spring Boot services and a Kafka receipt stream. Send a payment by mobile number, approve a request from their side, or watch what happens when the bank accepts a withdrawal and its response arrives too late.
 
 All balances are synthetic. The application has no external bank or payment provider connections. Use made-up handles and passwords.
 
@@ -14,7 +14,9 @@ Start Docker Desktop. Install JDK 21, Python 3, curl and OpenSSL. Open this fold
 
 Open [Rupee at localhost:8090](http://127.0.0.1:8090). Select **Try two demo wallets**. The app registers two synthetic users and initiates a ₹500 deposit for Ravi. Each simulated bank account starts with ₹10,000. Allow a few seconds for bank settlement.
 
-1. Send ₹125.50 to the prefilled Amit wallet. Ravi should have ₹374.50 available.
+Each new or existing wallet has a unique simulated 10-digit Indian mobile number. Find **My mobile** on the balance card and use **Copy** to share the digits. For **Send** or **Request**, enter the other wallet's number without +91 or spaces. Check the handle and number in the confirmation prompt. These numbers are local aliases only. Never call or text them. Sign in with your existing handle and password.
+
+1. Send ₹125.50 to Amit using his prefilled number. Ravi should have ₹374.50 available.
 2. Select **Request**, enter ₹25 and submit. Use the header selector to switch to Amit, then choose **Incoming** and **Pay now**. Ravi should now have ₹399.50.
 3. Switch back to Ravi. Under **Withdraw**, choose **15 second delay** and withdraw ₹100. Available funds fall to ₹299.50 while ₹100 is on hold. After confirmation the hold clears and the simulated bank balance increases.
 4. Use **Add** to test a declined deposit or duplicate callback. Choose a date and a calendar period in history to inspect earlier attempts.

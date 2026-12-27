@@ -1,5 +1,6 @@
 """Exercise the two live applications with fresh synthetic identities and real Kafka."""
 import json
+import re
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
@@ -27,8 +28,11 @@ def call(path, token='', data=None, key=None, expected=200):
 
 def register(name):
     profile = dict(handle=name+suffix, password=password)
-    call('auth/register', data=profile)
-    return call('auth/login', data=profile)['token']
+    created = call('auth/register', data=profile)
+    session = call('auth/login', data=profile)
+    assert re.fullmatch('[6-9][0-9]{9}', created['mobile'])
+    assert created['mobile'] == session['mobile'] == balance(session['token'])['mobile']
+    return session['token']
 
 
 def wait(token, payment, target='SUCCESS', receipt=False):
@@ -64,13 +68,31 @@ call('transactions/'+payment['id'], c, expected=404)
 assert balance(a)['total'] == 20000 and bank(a) == 980000
 print('PASS   authentication, deposit, duplicate callback, Kafka receipt and idempotency', flush=True)
 
-send = dict(amount=6000, peer='bruno'+suffix)
+alice, bruno, carol = [balance(t)['mobile'] for t in (a,b,c)]
+assert len({alice,bruno,carol}) == 3
+call('wallets/resolve', data=dict(mobile=bruno), expected=401)
+assert call('wallets/resolve', a, dict(mobile=bruno)) == dict(handle='bruno'+suffix, mobile=bruno)
+send = dict(amount=6000, peer=bruno)
+for invalid in ('5000000000','900000000','90000000000','+919000000000'):
+    call('transfers/p2p', a, dict(send, peer=invalid), expected=400)
+call('transfers/p2p', a, dict(send, peer='6000000000'), expected=404)
+call('transfers/p2p', a, dict(send, peer=alice), expected=409)
+call('money-requests', a, dict(send, peer=alice), expected=409)
+call('transfers/deposit', a, send, expected=400)
+legacy = call('money-requests', a, dict(send, peer='bruno'+suffix))
+call('money-requests/'+legacy['id']+'/cancel', a, {})
+print('PASS   mobile assignment, recipient lookup, validation and legacy handles', flush=True)
 call('transfers/p2p', a, dict(send, amount=0), expected=400)
 call('transfers/p2p', a, dict(send, peer='alice'+suffix), expected=409)
 outcomes = race(lambda i: call('transfers/p2p', a, send, expected=[200,409]))
 assert sum('id' in r for r in outcomes) == 3
 assert balance(a)['available'] == 2000 and balance(b)['total'] == 18000
 print('PASS   eight concurrent spends, exactly three affordable payments', flush=True)
+
+request = call('money-requests', a, send, 'mobile-retry')
+assert request == call('money-requests', a, send, 'mobile-retry')
+call('money-requests', a, dict(send, peer=carol), 'mobile-retry', 409)
+call('money-requests/'+request['id']+'/cancel', a, {})
 
 def ask():
     return 'money-requests/' + call('money-requests', a, dict(send, amount=1000))['id'] + '/'

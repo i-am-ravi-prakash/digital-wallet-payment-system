@@ -51,15 +51,30 @@ function configure(next){
   document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('active',b.dataset.mode===mode));
 }
 
-function enter(){
-  sessionStorage.setItem('accounts',JSON.stringify(accounts));
+el('copy').onclick=async()=>{
+  const number=el('mobile').textContent;
+  try {
+    await navigator.clipboard.writeText(number);
+    notify('10-digit number copied');
+  } catch {
+    notify('Your wallet number is '+number);
+  }
+};
+
+async function enter(){
   el('welcome').hidden=!!user;
   el('desk').hidden=el('profile').hidden=!user;
   if(!user) return;
+  // Upgrade sessions created before mobile numbers were assigned.
+  await Promise.all(accounts.filter(person=>!person.mobile).map(async person=>{
+    person.mobile=(await api('wallets/me/balance',null,person)).mobile;
+  }));
+  sessionStorage.setItem('accounts',JSON.stringify(accounts));
   el('identity').replaceChildren(...accounts.map(person=>new Option('@'+person.handle,person.handle,false,person===user)));
   el('greeting').textContent='Wallet overview';
   form.reset();
-  form.elements.peer.value=accounts.find(person=>person!==user)?.handle || '';
+  form.elements.peer.value=accounts.find(person=>person!==user)?.mobile || '';
+  el('mobile').textContent=user.mobile;
   configure('p2p');
   pages=1;
   return refresh();
@@ -110,6 +125,11 @@ form.onsubmit=e=>{
   if(amount<1 || amount>100000000) return notify('Enter ₹0.01 to ₹10,00,000.',true);
   const body=el('peerLabel').hidden?{amount,fault:form.elements.fault.value}:{amount,peer:form.elements.peer.value};
   run(async()=>{
+    if(body.peer){
+      const recipient=await api('wallets/resolve',{mobile:body.peer});
+      const action=mode==='request'?'Request '+money(amount)+' from':'Send '+money(amount)+' to';
+      if(!window.confirm(action+' @'+recipient.handle+' (+91 '+recipient.mobile+')?')) return;
+    }
     const result=await command(mode==='request'?'money-requests':'transfers/'+mode,body);
     if(mode==='request') el('side').value='outgoing';
     form.elements.amount.value='';

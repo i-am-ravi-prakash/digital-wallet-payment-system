@@ -63,7 +63,8 @@ public class WalletApplication implements WebMvcConfigurer {
                 .expirationTime(Date.from(now.plusSeconds(3600))).build();
         var jwt=new SignedJWT(new JWSHeader(JWSAlgorithm.HS256),claims);
         jwt.sign(new MACSigner(secret));
-        return Map.of("token",jwt.serialize(),"handle",input.handle,"id",id);
+        String mobile=db.queryForObject("select mobile from wallets where id=?",String.class,id);
+        return Map.of("token",jwt.serialize(),"handle",input.handle,"id",id,"mobile",mobile);
     }
 
     @Override public void addInterceptors(InterceptorRegistry registry) {

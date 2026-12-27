@@ -2,7 +2,11 @@
 
 ## Internal transfers
 
-A transfer starts with the authenticated wallet ID. The client supplies the recipient handle, not the debit account. The service claims a unique (owner, idempotency key) with the operation fingerprint and resulting UUID in the same database transaction as the transfer. Concurrent duplicates wait for the writer. A rollback releases the key. A successful replay returns the same ID and may show a newer settlement state.
+A transfer starts with the authenticated wallet ID. The client supplies the recipient’s simulated mobile number or a legacy handle. Both resolve to the existing wallet UUID. The V2 migration assigns each wallet a unique 10-digit string with a PostgreSQL sequence, including rows created before the upgrade. Sequence gaps are normal. UUIDs remain the keys for authentication, bank accounts, requests and ledger postings. The UI previews the recipient before submission and the service resolves the address inside the transaction.
+
+Numbers are predictable simulator aliases. Authenticated lookup exposes a matching handle and allows enumeration. A public service would need verified ownership, reassignment controls, rate limits and privacy safeguards.
+
+The service claims a unique (owner, idempotency key) with the operation fingerprint and resulting UUID in the same database transaction as the transfer. Concurrent duplicates wait for the writer. A rollback releases the key. A successful replay returns the same ID and may show a newer settlement state.
 
 Both wallet rows are locked in UUID order using FOR NO KEY UPDATE. The debit condition checks total minus reserved at the database. The peer credit, success record, audit record, balanced journal posting and outbox record all commit together. A posting stores one strictly positive amount and its debit and credit accounts, with NULL denoting external bank clearing. The ledger_entries view expands each posting into equal and opposite signed legs.
 

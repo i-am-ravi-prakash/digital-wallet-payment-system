@@ -30,7 +30,8 @@
 <div class="row"><h2 id="greeting"></h2><button class="plain" id="refresh">↻ Refresh</button></div>
 <div class="grid">
 <div>
-<div class="balance"><div class="label">AVAILABLE BALANCE</div><strong id="available">—</strong>
+<div class="balance"><div class="row mobile"><span>My mobile · +91 <b id="mobile"></b></span><button id="copy" class="plain">Copy</button></div>
+<div class="label">AVAILABLE BALANCE</div><strong id="available">—</strong>
 <div class="row"><div>On hold<b id="hold">—</b></div><div>Wallet total<b id="total">—</b></div><div>Simulated bank<b id="bank">—</b></div></div></div>
 <div class="card"><div class="row"><h2>Money requests</h2><select id="side" aria-label="Request direction"><option value="incoming">Incoming</option><option value="outgoing">Outgoing</option></select></div>
 <div id="requests"></div></div>
@@ -38,7 +39,8 @@
 <form class="card" id="move">
 <h2>Move money</h2>
 <nav id="tabs"><button type="button" data-mode="p2p" class="active">Send</button><button type="button" data-mode="request">Request</button><button type="button" data-mode="deposit">Add</button><button type="button" data-mode="withdrawal">Withdraw</button></nav>
-<label id="peerLabel">Peer handle<input name="peer" required placeholder="amit_02" pattern="[a-z][a-z0-9_]{2,31}"></label>
+<label id="peerLabel">Mobile number (+91)<input type="tel" name="peer" required inputmode="numeric" autocomplete="off" placeholder="10-digit wallet number" pattern="[6-9][0-9]{9}" title="Enter 10 digits starting with 6, 7, 8 or 9">
+<small>Use the simulated number shown in the other wallet.</small></label>
 <label id="faultLabel" hidden>Simulate bank response<select name="fault"><option value="NORMAL">Success</option><option value="DECLINE">Decline</option><option value="DELAY">15 second delay</option><option value="TIMEOUT">Timeout after bank commit</option><option value="DUPLICATE">Duplicate callback</option></select></label>
 <label>Amount in rupees<input required name="amount" inputmode="decimal" pattern="[0-9]{1,7}([.][0-9]{1,2})?" placeholder="0.00"></label>
 <button id="confirm">Send money</button>

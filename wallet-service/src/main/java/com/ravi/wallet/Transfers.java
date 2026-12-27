@@ -33,6 +33,19 @@ class Transfers {
         return (UUID)prior.get("result");
     }
 
+    record Recipient(UUID id,String handle) {}
+
+    Recipient recipient(UUID user,String address) {
+        String sql=address.matches(Api.MOBILE)
+                ? "select id,handle from wallets where mobile=?"
+                : "select id,handle from wallets where handle=?";
+        var matches=db.query(sql,(rs,n)->new Recipient(rs.getObject("id",UUID.class),rs.getString("handle")),address);
+        if(matches.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"No wallet found for this recipient");
+        var recipient=matches.getFirst();
+        if(user.equals(recipient.id())) throw conflict("Choose another wallet");
+        return recipient;
+    }
+
     @Transactional
     public UUID initiate(UUID user,String key,Api.Kind kind,Api.Instruction input) {
         boolean peerPayment=kind==Api.Kind.P2P || kind==Api.Kind.REQUEST;
@@ -40,10 +53,7 @@ class Transfers {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Peer required only for P2P and requests. Faults are bank-only.");
         return once(user,key,kind+"|"+input.amount()+"|"+input.peer()+"|"+input.fault(),id->{
             if(peerPayment) {
-                var matches=db.queryForList("select id from wallets where handle=?",UUID.class,input.peer());
-                if(matches.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Unknown peer");
-                UUID peer=matches.getFirst();
-                if(user.equals(peer)) throw conflict("Choose another wallet");
+                UUID peer=recipient(user,input.peer()).id();
                 if(kind==Api.Kind.REQUEST)
                     db.update("insert into requests(id,requester,payer,amount) values(?,?,?,?)",id,user,peer,input.amount());
                 else send(id,user,peer,input.amount(),null);
