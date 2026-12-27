@@ -30,7 +30,7 @@ class Api {
     @GetMapping("/wallets/me/balance")
     Map<String,Object> balance(@RequestAttribute UUID user) {
         return db.queryForMap("""
-                select full_name as "fullName",mobile_number as mobile,currency,
+                select full_name as "fullName",email,mobile_number as mobile,currency,
                        total_balance as total,reserved_balance as reserved,available_balance as available
                 from wallets join users using(user_id) join wallet_balance using(wallet_id)
                 where wallet_id=?

@@ -23,7 +23,7 @@ The first bank response can be PENDING. Poll the transaction by ID. Use the same
 | --- | --- |
 | POST /auth/register | Required `fullName` (1–100 nonblank characters), `password`. Optional `email` up to 255 characters. The server assigns a mobile number. |
 | POST /auth/login | Password and assigned `mobile`, e.g. `{"mobile":"9000000001","password":"demo-only-789"}`. |
-| GET /wallets/me/balance | total, reserved, available, fullName, mobile and currency |
+| GET /wallets/me/balance | total, reserved, available, fullName, email (optional), mobile and currency |
 | GET /bank-account | Signed-in wallet only. Returns `owner` (wallet UUID), `balance` in paise and `account_number` as a unique 15-digit string. |
 | POST /wallets/resolve | `{"mobile":"9000000002"}` returns fullName (falls back to the mobile number) and mobile for confirmation |
 | POST /transfers/p2p | `{"peer":"9000000002","amount":500}` sends ₹5 |

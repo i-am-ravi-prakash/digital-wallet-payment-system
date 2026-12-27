@@ -39,11 +39,13 @@ def register(name):
     call('auth/login', data=dict(mobile_login,password='wrong-password'), expected=401)
     call('auth/login', data=dict(mobile_login,handle='customer_choice'), expected=400)
     call('auth/login', data=profile, expected=400)
-    assert all('handle' not in r for r in (created,session,balance(session['token'])))
+    account = balance(session['token'])
+    assert all('handle' not in r for r in (created,session,account))
+    assert account['email'] == registration['email']
     assert created['id'] == session['id']
-    assert balance(session['token'])['fullName'] == registration['fullName'] == session['fullName']
+    assert account['fullName'] == registration['fullName'] == session['fullName']
     assert re.fullmatch('[6-9][0-9]{9}', created['mobile'])
-    assert created['mobile'] == session['mobile'] == balance(session['token'])['mobile']
+    assert created['mobile'] == session['mobile'] == account['mobile']
     return session['token']
 
 

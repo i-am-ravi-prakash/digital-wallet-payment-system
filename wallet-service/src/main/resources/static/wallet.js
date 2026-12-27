@@ -116,6 +116,8 @@ async function enter(){
     new Option(person.fullName || person.mobile,person.id,false,person===user)));
   form.reset();
   form.elements.peer.value=accounts.find(person=>person!==user)?.mobile || '';
+  el('accountName').textContent=user.fullName || 'Not provided';
+  el('accountEmail').textContent='—';
   el('myNumber').textContent='+91 '+user.mobile;
   el('mobile').textContent=user.mobile;
   el('side').value='incoming';
@@ -267,6 +269,8 @@ async function refresh(){
   ]);
   if(ticket!==revision) return;
   el('greeting').textContent=balance.fullName || balance.mobile;
+  el('accountName').textContent=balance.fullName || 'Not provided';
+  el('accountEmail').textContent=balance.email || 'Not provided';
   el('accountNumber').textContent=bank?.account_number || 'Unavailable';
   el('total').textContent=money(balance.total);
   el('hold').textContent=money(balance.reserved);
