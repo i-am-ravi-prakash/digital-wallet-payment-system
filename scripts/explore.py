@@ -66,9 +66,29 @@ def panel(key, label, table):
     <tbody>{''.join(rows)}</tbody></table></article></section>"""
 
 
+def directory(databases):
+    """Join the two snapshots locally without duplicating bank data in the wallet DB."""
+    tables = {(db['name'], t['name']): t['rows'] for db in databases for t in db.get('tables',[])}
+    accounts = {a['owner']:a for a in tables['bank','public.accounts']}
+    profiles = {u['user_id']:u for u in tables['wallet','public.users']}
+    rows = []
+    for wallet in tables['wallet','public.wallet_summary']:
+        user = profiles[wallet['user_id']]
+        account = accounts.get(wallet['wallet_id'],{})
+        rows.append(dict(full_name=user['full_name'], mobile=user['mobile_number'],
+                         account_number=account.get('account_number'), email=user['email'],
+                         handle=user['handle'], wallet_id=wallet['wallet_id']))
+    return dict(name='customers', kind='DIRECTORY', rows=sorted(rows,key=lambda r:r['mobile']),
+                count=len(rows), columns=[(c,'text' if c!='wallet_id' else 'uuid') for c in
+                ('full_name','mobile','account_number','email','handle','wallet_id')])
+
+
 def render(data):
     nav, panels, inventory = [], [], []
     count = records = 0
+    customers = directory(data['databases'])
+    nav.append(f'<h3>Combined snapshot</h3><nav><a href="#customers">Customers · {customers["count"]}</a></nav>')
+    panels.append(panel('customers','Customer directory',customers))
     preferred = ['public.wallet_summary','public.users','public.wallets','public.wallet_balance']
     for db in data['databases']:
         name = escape(db['name'])

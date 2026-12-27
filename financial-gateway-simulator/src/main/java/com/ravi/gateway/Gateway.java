@@ -48,11 +48,15 @@ public class Gateway {
     @GetMapping("/bank/accounts/{owner}")
     Map<String,Object> balance(@PathVariable UUID owner) {
         provision(owner);
-        return db.queryForMap("select owner,balance from accounts where owner=?",owner);
+        return db.queryForMap("select owner,account_number,balance from accounts where owner=?",owner);
     }
 
     void provision(UUID owner) {
-        db.update("insert into accounts(owner) values (?) on conflict do nothing",owner);
+        db.update("""
+                insert into accounts(owner)
+                select ? where not exists (select 1 from accounts where owner=?)
+                on conflict(owner) do nothing
+                """,owner,owner);
     }
 
     @PostMapping("/payments")

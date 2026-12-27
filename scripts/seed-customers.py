@@ -1,0 +1,135 @@
+"""Seed the local simulator using the same BCrypt registration path as the UI."""
+import csv
+import itertools
+import json
+import os
+import random
+import secrets
+import subprocess
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from urllib.request import Request, urlopen
+from uuid import UUID
+
+ROOT = Path(__file__).resolve().parents[1]
+PRIVATE = ROOT / '.local'
+FIRST = """Aarav Aditi Advait Akash Ananya Anjali Arjun Asha Bhavna Chaitanya Deepak
+Devika Dhruv Divya Farah Gaurav Harini Isha Kabir Kavya Kiran Lakshmi Madhav Meera
+Mohit Nandini Neha Nikhil Nisha Omkar Pallavi Pooja Pranav Priya Radhika Rajesh
+Rohan Rohit Saanvi Sakshi Sameer Sanjana Shreya Sneha Suraj Tara Varun Vikram
+Yash Zoya""".split()
+LAST = """Agarwal Banerjee Bhat Bose Chandra Chauhan Das Desai Gupta Iyer Jain Joshi
+Kapoor Khan Kulkarni Kumar Malhotra Menon Mehta Mishra Mukherjee Nair Patel Patil
+Pillai Rao Reddy Sharma Shah Singh Verma Yadav""".split()
+LEGACY = {
+    'ravi': ['Ravi Prakash', 'Ravi Menon'],
+    'amit': ['Amit Kumar', 'Amit Joshi'],
+    'alice': ['Anika Desai', 'Aarti Rao', 'Avni Kapoor', 'Akshara Das', 'Anusha Reddy'],
+    'bruno': ['Bharat Singh', 'Bhavesh Patel', 'Bimal Roy', 'Bhuvan Shah', 'Brijesh Verma'],
+    'carol': ['Charu Sharma', 'Chitra Nair', 'Chandni Mehta', 'Chetna Jain', 'Charvi Iyer'],
+}
+
+
+def sql(db, statement):
+    return subprocess.check_output(
+        ['docker','compose','exec','-T','postgres','psql','-XqAt','-v','ON_ERROR_STOP=1',
+         '-U', db, '-d', db], input=statement, cwd=ROOT, text=True).splitlines()
+
+
+def backfill():
+    rows = sql('wallet', """SELECT user_id,handle FROM users
+           WHERE created_at IS NULL AND (full_name IS NULL OR email IS NULL)
+           ORDER BY mobile_number""")
+    if not rows:
+        return
+    taken = set(sql('wallet', 'SELECT full_name FROM users WHERE full_name IS NOT NULL'))
+    values = []
+    for row in rows:
+        uid, handle = row.split('|')
+        choices = next((names for prefix,names in LEGACY.items() if handle.startswith(prefix)), [])
+        name = next((n for n in choices if n not in taken), None)
+        if not name:
+            name = next(f'{a} {b}' for a,b in itertools.product(FIRST,LAST)
+                        if f'{a} {b}' not in taken)
+        taken.add(name)
+        email = name.lower().replace(' ', '.') + '.' + uid[:8] + '@example.com'
+        values.append(f'{UUID(uid)}\t{name}\t{email}')
+    sql('wallet', """BEGIN;
+        CREATE TEMP TABLE profiles(id uuid, name text, email text) ON COMMIT DROP;
+        COPY profiles FROM STDIN;
+""" + '\n'.join(values) + """
+\\.
+        UPDATE users u SET full_name=coalesce(u.full_name,p.name), email=coalesce(u.email,p.email)
+        FROM profiles p WHERE u.user_id=p.id;
+        COMMIT;""")
+    print('Filled missing legacy profile fields:', len(rows), flush=True)
+
+
+def profiles():
+    # Write credentials before sending any requests so an interrupted run can resume.
+    file = PRIVATE / 'seed-logins.csv'
+    if not file.exists():
+        names = list(itertools.product(FIRST,LAST))
+        random.Random(1701).shuffle(names)
+        with file.open('x',newline='') as f:
+            writer = csv.writer(f)
+            writer.writerow(['handle','fullName','email','password'])
+            for i,(first,last) in enumerate(names[:1000],1):
+                writer.writerow([f'sim_in_{i:04}',first+' '+last,
+                                 f'{first.lower()}.{last.lower()}.{i}@example.com',
+                                 'Demo_'+secrets.token_urlsafe(16)])
+    with file.open() as f:
+        result = list(csv.DictReader(f))
+    if {r['handle'] for r in result} != {f'sim_in_{i:04}' for i in range(1,1001)} or len(result)!=1000:
+        raise ValueError('Incomplete local login file')
+    return result
+
+
+def register(profile):
+    req = Request('http://127.0.0.1:8090/api/v1/auth/register',
+                  json.dumps(profile).encode(), {'Content-Type':'application/json'})
+    with urlopen(req,timeout=30) as response:
+        if json.load(response)['handle'] != profile['handle']:
+            raise ValueError('Unexpected handle')
+
+
+def provision():
+    owners = sql('wallet','SELECT wallet_id FROM wallets ORDER BY wallet_id')
+    sql('bank', """BEGIN;
+        CREATE TEMP TABLE owners(id uuid PRIMARY KEY) ON COMMIT DROP;
+        COPY owners FROM STDIN;
+""" + '\n'.join(str(UUID(owner)) for owner in owners) + """
+\\.
+        INSERT INTO accounts(owner)
+        SELECT id FROM owners WHERE NOT EXISTS (SELECT FROM accounts WHERE owner=id)
+        ORDER BY id ON CONFLICT(owner) DO NOTHING;
+        COMMIT;""")
+    bank = dict(row.split('|') for row in sql('bank','SELECT owner,account_number FROM accounts'))
+    if not set(owners).issubset(bank) or len(set(bank.values())) != len(bank):
+        raise ValueError('Missing or duplicate bank mapping')
+    return bank
+
+
+def main():
+    os.umask(0o077)
+    PRIVATE.mkdir(exist_ok=True)
+    existing = dict(row.split('|') for row in sql('wallet', """
+        SELECT handle,coalesce(email,'') FROM users WHERE handle ~ '^sim_in_[0-9]{4}$'"""))
+    if existing and not (PRIVATE / 'seed-logins.csv').exists():
+        raise ValueError('Restore the matching .local/seed-logins.csv before resuming')
+    sql('bank','SELECT account_number FROM accounts LIMIT 0')
+    people = profiles()
+    if any(p['handle'] in existing and existing[p['handle']] != p['email'] for p in people):
+        raise ValueError('Seed handle collision')
+    backfill()
+    new = [p for p in people if p['handle'] not in existing]
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        for i,_ in enumerate(pool.map(register,new),1):
+            if i%100==0:
+                print('Registered',i,'of',len(new),flush=True)
+    bank = provision()
+    print('Verified bank accounts:',len(bank))
+
+
+if __name__ == '__main__':
+    main()

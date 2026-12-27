@@ -70,6 +70,10 @@ def race(fn):
 
 a, b, c = [register(name) for name in ('alice','bruno','carol')]
 call('wallets/me/balance', expected=401)
+accounts = [call('bank-account', token) for token in (a,b,c)]
+numbers = [account['account_number'] for account in accounts]
+assert len(set(numbers)) == 3 and all(re.fullmatch('[0-9]{15}', n) for n in numbers)
+assert call('bank-account', a)['account_number'] == numbers[0]
 assert balance(a)['total'] == 0 and bank(a) == 1000000
 payment = call('transfers/deposit', a, dict(amount=20000, fault='DUPLICATE'), 'first')
 wait(a, payment, receipt=True)

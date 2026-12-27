@@ -14,7 +14,7 @@ Start Docker Desktop. Install JDK 21, Python 3, curl and OpenSSL. Open this fold
 
 Open [Rupee at localhost:8090](http://127.0.0.1:8090). Select **Try two demo wallets**. The app registers two synthetic users and initiates a ₹500 deposit for Ravi. Each simulated bank account starts with ₹10,000. Allow a few seconds for bank settlement.
 
-Each new or existing wallet has a unique simulated 10-digit Indian mobile number. Find **My mobile** on the balance card and use **Copy** to share the digits. For **Send** or **Request**, enter the other wallet's number without +91 or spaces. Check the recipient name, handle and number in the confirmation prompt. These numbers are local aliases only. Never call or text them. Sign in with your handle or assigned mobile number plus your password.
+Each new or existing wallet has a unique simulated 10-digit Indian mobile number. Find **My mobile** on the balance card and use **Copy** to share the digits. For **Send** or **Request**, enter the other wallet's number without +91 or spaces. Check the recipient name and mobile number in the confirmation prompt. These numbers are local aliases only. Never call or text them. Sign in with your handle or assigned mobile number plus your password.
 
 1. Send ₹125.50 to Amit using his prefilled number. Ravi should have ₹374.50 available.
 2. Select **Request**, enter ₹25 and submit. Use the header selector to switch to Amit, then choose **Incoming** and **Pay now**. Ravi should now have ₹399.50.
@@ -33,7 +33,7 @@ Use the same start script after a stop. Keep the generated `.env` with its origi
 
 ## Customers and balances
 
-Flyway V3 moves customer details to `users`, keeps the original wallet UUID in `wallets.wallet_id` and stores paise in `wallet_balance`. Existing accounts retain their passwords, mobile numbers and history. Names and signup dates that were never collected remain null. The app displays the handle for those customers.
+Flyway V3 moves customer details to `users`, keeps the original wallet UUID in `wallets.wallet_id` and stores paise in `wallet_balance`. Existing accounts retain their passwords, mobile numbers and history. If a migrated profile has no name the app falls back to its handle. A simulated 15-digit account number appears on the signed-in wallet dashboard.
 
 Use the database-only `wallet_summary` view to see each customer, wallet and INR balance. To browse all application tables offline, run the exporter with Python 3.9+ while PostgreSQL is running.
 
@@ -44,6 +44,12 @@ open .local/wallet-data/explorer.html
 ```
 
 Regenerate after changes. The HTML and JSON snapshots contain private simulator records including password hashes. Keep them local. See [migration and locking details](docs/DESIGN.md).
+
+## Optional local customer data
+
+With both services running, run `python3 scripts/seed-customers.py` from the repository root. This fills missing names and emails on legacy profiles, registers 1,000 fictional customers through the local API, and provisions missing bank accounts by wallet UUID. New wallets start at ₹0 with ₹10,000 in the simulated bank. No payments are generated. Account numbers are simulator identifiers only.
+
+The script stores the new test credentials in the ignored, private `.local/seed-logins.csv` before registration. Keep this file with your local database and never publish it. Repeating the command with the same file skips registered handles and completes any missing bank mappings. Run `python3 scripts/explore.py` to refresh the offline explorer.
 
 ## Design
 

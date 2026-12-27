@@ -24,7 +24,7 @@ The first bank response can be PENDING. Poll the transaction by ID. Use the same
 | POST /auth/register | Required `handle`, `fullName` (1–100 nonblank characters), `password`. Optional `email` up to 255 characters. The server assigns a mobile number. |
 | POST /auth/login | Password with exactly one of `handle` or `mobile`, e.g. `{"mobile":"9000000001","password":"demo-only-789"}`. |
 | GET /wallets/me/balance | total, reserved, available, handle, fullName, mobile and currency |
-| GET /bank-account | Simulated bank balance for the signed-in user |
+| GET /bank-account | Signed-in wallet only. Returns `owner` (wallet UUID), `balance` in paise and `account_number` as a unique 15-digit string. |
 | POST /wallets/resolve | `{"mobile":"9000000002"}` returns fullName (falls back to handle), handle and mobile for confirmation |
 | POST /transfers/p2p | `{"peer":"9000000002","amount":500}` sends ₹5 |
 | POST /money-requests | Same body, asks the peer to pay the caller |
@@ -58,4 +58,4 @@ Use the recipient's assigned number in place of the example. Send it as a string
 
 ### Authentication compatibility
 
-Handles start with a lowercase letter and contain 3–32 lowercase letters, digits or underscores. Passwords require at least ten characters and at most 72 UTF-8 bytes. Registration now requires a full name. Both authentication endpoints return the wallet UUID in `id`, plus `handle`, `mobile`, `fullName` and a one-hour bearer `token`. Migrated accounts have a null fullName and can still sign in by handle. Money request lists include nullable `requester_name` and `payer_name`. The database summary view has no public API.
+Handles start with a lowercase letter and contain 3–32 lowercase letters, digits or underscores. Passwords require at least ten characters and at most 72 UTF-8 bytes. Registration now requires a full name. Both authentication endpoints return the wallet UUID in `id`, plus `handle`, `mobile`, `fullName` and a one-hour bearer `token`. Migrated accounts may have a null fullName before seeding and can still sign in by handle. Money request lists include nullable `requester_name` and `payer_name`. The database summary view has no public API.

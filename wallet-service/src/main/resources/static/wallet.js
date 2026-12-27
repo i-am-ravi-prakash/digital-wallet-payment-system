@@ -150,7 +150,7 @@ form.onsubmit=e=>{
     if(body.peer){
       const recipient=await api('wallets/resolve',{mobile:body.peer});
       const action=mode==='request'?'Request '+money(amount)+' from':'Send '+money(amount)+' to';
-      const display=recipient.fullName===recipient.handle?'@'+recipient.handle:recipient.fullName+' (@'+recipient.handle+')';
+      const display=recipient.fullName===recipient.handle?'@'+recipient.handle:recipient.fullName;
       if(!window.confirm(action+' '+display+' (+91 '+recipient.mobile+')?')) return;
     }
     const result=await command(mode==='request'?'money-requests':'transfers/'+mode,body);
@@ -180,7 +180,7 @@ function drawRequests(items,side){
   const list=items.map(r=>{
     const handle=incoming?r.requester:r.payer;
     const name=incoming?r.requester_name:r.payer_name;
-    const row=entry((incoming?'From ':'To ')+(name?name+' · ':'')+'@'+handle,dateTime(r.created),r);
+    const row=entry((incoming?'From ':'To ')+(name || '@'+handle),dateTime(r.created),r);
     if(r.state==='PENDING'){
       const actions=node('div','','row');
       for(const action of incoming?['accept','reject']:['cancel']){
@@ -205,6 +205,8 @@ async function refresh(){
     api('wallets/me/balance'),api('bank-account').catch(()=>null),api('money-requests/'+side),api('transactions?'+params)
   ]);
   if(ticket!==revision) return;
+  el('greeting').textContent=balance.fullName || '@'+balance.handle;
+  el('accountNumber').textContent=bank?.account_number || 'Unavailable';
   el('total').textContent=money(balance.total);
   el('hold').textContent=money(balance.reserved);
   el('available').textContent=money(balance.available);

@@ -48,3 +48,4 @@ aside.error{background:#983c32}
 .balance .mobile{border-top:0;padding:0 0 18px;font-size:14px}
 .mobile #mobile{display:inline;user-select:all;font-variant-numeric:tabular-nums}
 #greeting,.entry b{overflow-wrap:anywhere;min-width:0}.entry>div{min-width:0}
+.balance .account{font-variant-numeric:tabular-nums;color:#c6dbd2;font-size:14px;margin:-8px 0 18px}
