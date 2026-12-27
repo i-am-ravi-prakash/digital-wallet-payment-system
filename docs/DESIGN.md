@@ -18,9 +18,9 @@ Before upgrading a populated installation, stop writers and take private pg_dump
 
 ## Internal transfers
 
-A transfer starts with the authenticated wallet ID. The client supplies the recipient’s simulated mobile number or a legacy handle. Both resolve to the existing wallet UUID. The V2 migration assigns each wallet a unique 10-digit string with a PostgreSQL sequence, including rows created before the upgrade. Sequence gaps are normal. UUIDs remain the keys for authentication, bank accounts, requests and ledger postings. The UI previews the recipient before submission and the service resolves the address inside the transaction.
+A transfer starts with the authenticated wallet ID. The client supplies the recipient’s simulated mobile number, which resolves to the existing wallet UUID. Registration assigns a random internal handle with a database uniqueness check. The customer API neither accepts nor returns it. The V2 migration assigns each wallet a unique 10-digit string with a PostgreSQL sequence, including rows created before the upgrade. Sequence gaps are normal. UUIDs remain the keys for authentication, bank accounts, requests and ledger postings. The UI previews the recipient before submission and the service resolves the address inside the transaction.
 
-Numbers are predictable simulator aliases. Authenticated lookup exposes a matching name and handle and allows enumeration. A public service would need verified ownership, reassignment controls, rate limits and privacy safeguards.
+Numbers are predictable simulator aliases. Authenticated lookup exposes a matching name and allows enumeration. A public service would need verified ownership, reassignment controls, rate limits and privacy safeguards.
 
 The service claims a unique (owner, idempotency key) with the operation fingerprint and resulting UUID in the same database transaction as the transfer. Concurrent duplicates wait for the writer. A rollback releases the key. A successful replay returns the same ID and may show a newer settlement state.
 

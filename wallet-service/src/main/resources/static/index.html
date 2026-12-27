@@ -1,63 +1,100 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Rupee · Wallet simulator</title><link rel="stylesheet" href="/wallet.css">
-<script defer src="/wallet.js"></script>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Rupee · Mobile wallet simulator</title>
+<link rel="stylesheet" href="/wallet.css"><script defer src="/wallet.js"></script>
 </head>
 <body>
-<header><div><strong class="brand"><i>₹</i> Rupee</strong><span class="badge">SIMULATOR</span></div>
-<div id="profile" hidden><select id="identity" aria-label="Switch demo wallet"></select><button class="plain" id="logout">Sign out</button></div></header>
-<main>
+<div class="phone">
+<div class="screen">
+<div class="status" aria-hidden="true">
+<time id="clock"></time><i class="camera"></i>
+<svg width="73" height="16" viewBox="0 0 73 16" fill="currentColor">
+<rect y="9" width="3.5" height="5" rx="1"/><rect x="5" y="7" width="3.5" height="7" rx="1"/><rect x="10" y="4" width="3.5" height="10" rx="1"/><rect x="15" y="1" width="3.5" height="13" rx="1"/>
+<path d="M24 5q9-8 18 0l-2 2q-7-6-14 0zm3 4q6-6 12 0l-2 2q-4-4-8 0zm3 3q3-3 6 0l-3 3z"/>
+<rect x="47" y="2" width="23" height="12" rx="3.5" fill="none" stroke="currentColor" opacity=".55"/><rect x="49" y="4" width="19" height="8" rx="2"/><rect x="71" y="6" width="2" height="4" rx="1"/>
+</svg></div>
+<main id="scroll">
 <section id="welcome">
-<div class="intro">
-<p class="label">DIGITAL WALLET &nbsp; / &nbsp; INR</p>
-<h1>Two wallets.<br>One payment<br>playground<span>.</span></h1>
-<p>Move simulated rupees between friends, approve a request or test a bank timeout. No real money changes hands.</p>
-<button id="demo">Try two demo wallets &nbsp; →</button>
-<p class="small">Start with ₹500 in the first wallet. Switch users in the header to see both sides of a transfer.</p>
-</div>
-<form id="login" class="card">
-<h2 id="authTitle">Open your wallet</h2>
-<label><span id="loginLabel">Handle or mobile number</span><input name="identifier" required pattern="[a-z][a-z0-9_]{2,31}|[6-9][0-9]{9}" placeholder="Handle or 10 digits" autocomplete="username"></label>
+<div class="scene"><div class="brand"><i>₹</i>Rupee</div><span>SIMULATOR</span></div>
+<form id="login">
+<h1 id="authTitle">Welcome back</h1>
+<p id="authHint">Sign in to your wallet.</p>
+<label id="loginLabel">Mobile number
+<span class="number"><b>+91</b><input name="mobile" type="tel" inputmode="numeric" pattern="[6-9][0-9]{9}" maxlength="10" placeholder="10-digit mobile number" autocomplete="tel-national" required></span></label>
 <div id="signup" hidden>
-<small>3–32 lowercase letters, digits or underscores. Start with a letter. Your simulated mobile number is assigned automatically.</small>
-<label>Full name<input name="fullName" maxlength="100" autocomplete="off" placeholder="Use a fictional name"></label>
-<label>Email (optional)<input name="email" type="email" maxlength="255" autocomplete="off" placeholder="ravi@example.com"></label>
+<label>Full name<input name="fullName" maxlength="100" autocomplete="off" placeholder="Your name"></label>
+<label>Email (optional)<input name="email" type="email" maxlength="255" autocomplete="off" placeholder="name@example.com"></label>
 </div>
-<label>Password<input name="password" type="password" required minlength="10" maxlength="72" autocomplete="current-password" placeholder="At least 10 characters"></label>
-<button id="submitAuth">Sign in</button><button type="button" id="toggleAuth" class="secondary">Create a wallet</button>
-<small>Each wallet includes a simulated bank account with ₹10,000.</small>
+<label>Password<span class="password"><input name="password" type="password" required minlength="10" maxlength="72" autocomplete="current-password" placeholder="Enter password"><button type="button" id="reveal" aria-label="Show password" data-icon="eye"></button></span></label>
+<button id="submitAuth" class="primary">Sign in</button>
+<button type="button" id="toggleAuth" class="link">Create a wallet</button>
+<div class="divider">or</div>
+<button type="button" id="demo" class="soft" data-icon="people">Try two demo wallets</button>
+<small>Simulated money only</small>
 </form>
 </section>
 <section id="desk" hidden>
-<div class="row"><h2 id="greeting"></h2><button class="plain" id="refresh">↻ Refresh</button></div>
-<div class="grid">
-<div>
-<div class="balance"><div class="row mobile"><span>My mobile · +91 <b id="mobile"></b></span><button id="copy" class="plain">Copy</button></div>
-<div class="account">Bank account · <span id="accountNumber">—</span></div>
-<div class="label">AVAILABLE BALANCE</div><strong id="available">—</strong>
-<div class="row"><div>On hold<b id="hold">—</b></div><div>Wallet total<b id="total">—</b></div><div>Simulated bank<b id="bank">—</b></div></div></div>
-<div class="card"><div class="row"><h2>Money requests</h2><select id="side" aria-label="Request direction"><option value="incoming">Incoming</option><option value="outgoing">Outgoing</option></select></div>
-<div id="requests"></div></div>
+<section id="home">
+<header><div><small>Welcome back</small><h2 id="greeting"></h2></div><button id="refresh" class="circle" data-icon="refresh" aria-label="Refresh"></button></header>
+<div class="balance">
+<span>Available balance</span><strong id="available">—</strong>
+<div class="row"><span>+91 <b id="mobile"></b></span><button id="copy" aria-label="Copy mobile number" data-icon="copy"></button></div>
 </div>
-<form class="card" id="move">
-<h2>Move money</h2>
-<nav id="tabs"><button type="button" data-mode="p2p" class="active">Send</button><button type="button" data-mode="request">Request</button><button type="button" data-mode="deposit">Add</button><button type="button" data-mode="withdrawal">Withdraw</button></nav>
-<label id="peerLabel">Mobile number (+91)<input type="tel" name="peer" required inputmode="numeric" autocomplete="off" placeholder="10-digit wallet number" pattern="[6-9][0-9]{9}" title="Enter 10 digits starting with 6, 7, 8 or 9">
-<small>Use the simulated number shown in the other wallet.</small></label>
+<div id="tabs">
+<button data-mode="p2p" data-icon="send">Send</button>
+<button data-mode="request" data-icon="request">Request</button>
+<button data-mode="deposit" data-icon="plus">Add</button>
+<button data-mode="withdrawal" data-icon="bank">Withdraw</button>
+</div>
+<div class="row"><h3>Recent activity</h3><button class="text" data-go="activity">See all</button></div>
+<div id="recent"></div>
+</section>
+<section id="transfer" hidden>
+<header><button data-go="home" class="circle" data-icon="back" aria-label="Back"></button><h2 id="moveTitle"></h2></header>
+<form id="move">
+<label id="peerLabel">Mobile number<span class="number"><b>+91</b><input type="tel" name="peer" required inputmode="numeric" autocomplete="off" maxlength="10" placeholder="10-digit mobile number" pattern="[6-9][0-9]{9}"></span></label>
 <label id="faultLabel" hidden>Simulate bank response<select name="fault"><option value="NORMAL">Success</option><option value="DECLINE">Decline</option><option value="DELAY">15 second delay</option><option value="TIMEOUT">Timeout after bank commit</option><option value="DUPLICATE">Duplicate callback</option></select></label>
 <label>Amount in rupees<input required name="amount" inputmode="decimal" pattern="[0-9]{1,7}([.][0-9]{1,2})?" placeholder="0.00"></label>
-<button id="confirm">Send money</button>
-<small id="hint"></small>
+<p id="hint"></p>
+<button class="primary">Review</button>
 </form>
+<div id="review" hidden>
+<div class="payee"><small id="direction"></small><h2 id="recipient"></h2><p id="destination"></p><strong id="sum"></strong></div>
+<button class="primary" id="confirm"></button><button class="link" id="edit">Edit details</button>
 </div>
-<div class="card"><div class="row"><h2>Transaction history</h2><div class="row">
-<select id="period" aria-label="History period"><option>Weekly</option><option selected>Monthly</option><option>Quarterly</option><option>Yearly</option></select>
-<input id="date" aria-label="Date within period" type="date"></div></div>
-<div id="history"></div><button id="more" class="plain" hidden>Load older payments</button>
-<small>Calendar periods use India Standard Time. Weeks start on Monday.</small></div>
 </section>
-<aside id="message" role="status" hidden></aside>
+<section id="inbox" hidden>
+<header><h2>Requests</h2><select id="side" aria-label="Request direction"><option value="incoming">Incoming</option><option value="outgoing">Outgoing</option></select></header>
+<div id="requests"></div></section>
+<section id="activity" hidden>
+<header><h2>Activity</h2></header><div class="row">
+<select id="period" aria-label="History period"><option>Weekly</option><option selected>Monthly</option><option>Quarterly</option><option>Yearly</option></select>
+<input id="date" aria-label="Date within period" type="date"></div>
+<div id="history"></div><button id="more" class="soft" hidden>Load older payments</button>
+<small>India Standard Time · Weeks start on Monday</small></section>
+<section id="account" hidden>
+<header><h2>Account</h2></header>
+<label id="switchLabel">Switch demo wallet<select id="identity"></select></label>
+<div class="details">
+<p>My mobile <b id="myNumber"></b></p>
+<p>Wallet total <b id="total">—</b></p>
+<p>On hold <b id="hold">—</b></p>
+<p>Simulated bank <b id="bank">—</b></p>
+<p>Account number <b id="accountNumber">—</b></p>
+</div><button class="soft" id="logout">Sign out</button>
+<small>Rupee simulator · No real funds</small>
+</section>
+</section>
 </main>
+<nav id="dock" hidden>
+<button data-go="home" data-icon="home">Home</button>
+<button data-go="inbox" data-icon="request">Requests</button>
+<button data-go="activity" data-icon="activity">Activity</button>
+<button data-go="account" data-icon="person">Account</button>
+</nav>
+<aside id="message" role="status" hidden></aside>
+<div class="chin" aria-hidden="true"></div>
+</div></div>
 </body></html>

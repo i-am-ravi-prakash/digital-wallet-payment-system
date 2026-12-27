@@ -40,12 +40,10 @@ public class WalletApplication implements WebMvcConfigurer {
         if(secret.length<32) throw new IllegalArgumentException("JWT secret too short");
     }
 
-    static final String HANDLE="[a-z][a-z0-9_]{2,31}";
-    record Registration(@NotNull @Pattern(regexp=HANDLE) String handle,
-                        @NotBlank @Size(max=100) String fullName,
+    record Registration(@NotBlank @Size(max=100) String fullName,
                         @Email @Size(max=255) String email,
                         @NotBlank @Size(min=10,max=72) String password) {}
-    record Login(@Pattern(regexp=HANDLE) String handle, @Pattern(regexp=Api.MOBILE) String mobile,
+    record Login(@NotNull @Pattern(regexp=Api.MOBILE) String mobile,
                  @NotBlank @Size(min=10,max=72) String password) {}
 
     private void checkPassword(String password) {
@@ -58,11 +56,16 @@ public class WalletApplication implements WebMvcConfigurer {
     public Map<String,Object> register(@Valid @RequestBody Registration input) throws Exception {
         checkPassword(input.password);
         UUID userId=UUID.randomUUID(), walletId=UUID.randomUUID();
-        if(db.update("""
-                insert into users(user_id,handle,full_name,email,password_hash)
-                values(?,?,?,nullif(?,''),?) on conflict(handle) do nothing
-                """,userId,input.handle,input.fullName.strip(),input.email,encoder.encode(input.password))==0)
-            throw new ResponseStatusException(HttpStatus.CONFLICT,"Handle already taken");
+        String hash=encoder.encode(input.password);
+        int inserted=0;
+        for(int attempt=0;attempt<3 && inserted==0;attempt++) {
+            String internal="w_"+UUID.randomUUID().toString().replace("-","").substring(0,30);
+            inserted=db.update("""
+                    insert into users(user_id,handle,full_name,email,password_hash)
+                    values(?,?,?,nullif(?,''),?) on conflict(handle) do nothing
+                    """,userId,internal,input.fullName.strip(),input.email,hash);
+        }
+        if(inserted==0) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Please retry registration");
         db.update("insert into wallets(wallet_id,user_id) values(?,?)",walletId,userId);
         db.update("insert into wallet_balance(wallet_id) values(?)",walletId);
         return session(walletId);
@@ -71,12 +74,10 @@ public class WalletApplication implements WebMvcConfigurer {
     @PostMapping("/api/v1/auth/login")
     Map<String,Object> login(@Valid @RequestBody Login input) throws Exception {
         checkPassword(input.password);
-        if((input.handle==null)==(input.mobile==null))
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Enter either a handle or a mobile number");
         var rows=db.queryForList("""
                 select wallet_id,password_hash from users u join wallets w using(user_id)
-                where (handle=? or mobile_number=?) and u.status='ACTIVE' and w.status<>'CLOSED'
-                """,input.handle,input.mobile);
+                where mobile_number=? and u.status='ACTIVE' and w.status<>'CLOSED'
+                """,input.mobile);
         if(rows.isEmpty() || !encoder.matches(input.password,(String)rows.getFirst().get("password_hash")))
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,"Invalid credentials");
         return session((UUID)rows.getFirst().get("wallet_id"));
@@ -90,7 +91,7 @@ public class WalletApplication implements WebMvcConfigurer {
         var jwt=new SignedJWT(new JWSHeader(JWSAlgorithm.HS256),claims);
         jwt.sign(new MACSigner(secret));
         var profile=db.queryForMap("""
-                select wallet_id as id,handle,mobile_number as mobile,full_name as "fullName"
+                select wallet_id as id,mobile_number as mobile,full_name as "fullName"
                 from wallets join users using(user_id) where wallet_id=?
                 """,id);
         profile.put("token",jwt.serialize());

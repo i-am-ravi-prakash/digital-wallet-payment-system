@@ -33,15 +33,15 @@ class Transfers {
         return (UUID)prior.get("result");
     }
 
-    record Recipient(UUID id,String handle,String name) {}
+    record Recipient(UUID id,String name) {}
 
     Recipient recipient(UUID user,String address) {
         var matches=db.query("""
-                select wallet_id,handle,coalesce(full_name,handle) as name
+                select wallet_id,coalesce(full_name,mobile_number) as name
                 from users u join wallets w using(user_id)
-                where (mobile_number=? or handle=?) and u.status='ACTIVE' and w.status='ACTIVE'
-                """,(rs,n)->new Recipient(rs.getObject("wallet_id",UUID.class),rs.getString("handle"),
-                        rs.getString("name")),address,address);
+                where mobile_number=? and u.status='ACTIVE' and w.status='ACTIVE'
+                """,(rs,n)->new Recipient(rs.getObject("wallet_id",UUID.class),
+                        rs.getString("name")),address);
         if(matches.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"No wallet found for this recipient");
         var recipient=matches.getFirst();
         if(user.equals(recipient.id())) throw conflict("Choose another wallet");

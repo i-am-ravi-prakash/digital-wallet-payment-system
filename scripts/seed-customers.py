@@ -73,24 +73,24 @@ def profiles():
         random.Random(1701).shuffle(names)
         with file.open('x',newline='') as f:
             writer = csv.writer(f)
-            writer.writerow(['handle','fullName','email','password'])
+            writer.writerow(['fullName','email','password'])
             for i,(first,last) in enumerate(names[:1000],1):
-                writer.writerow([f'sim_in_{i:04}',first+' '+last,
+                writer.writerow([first+' '+last,
                                  f'{first.lower()}.{last.lower()}.{i}@example.com',
                                  'Demo_'+secrets.token_urlsafe(16)])
     with file.open() as f:
         result = list(csv.DictReader(f))
-    if {r['handle'] for r in result} != {f'sim_in_{i:04}' for i in range(1,1001)} or len(result)!=1000:
+    if len({r['email'] for r in result}) != 1000 or len(result)!=1000:
         raise ValueError('Incomplete local login file')
     return result
 
 
 def register(profile):
     req = Request('http://127.0.0.1:8090/api/v1/auth/register',
-                  json.dumps(profile).encode(), {'Content-Type':'application/json'})
+                  json.dumps({k: profile[k] for k in ('email','password','fullName')}).encode(), {'Content-Type':'application/json'})
     with urlopen(req,timeout=30) as response:
-        if json.load(response)['handle'] != profile['handle']:
-            raise ValueError('Unexpected handle')
+        if json.load(response)['fullName'] != profile['fullName']:
+            raise ValueError('Unexpected name')
 
 
 def provision():
@@ -110,23 +110,40 @@ def provision():
     return bank
 
 
+def seeded_mobiles():
+    entries = sql('wallet', """
+        SELECT email,mobile_number FROM users
+        WHERE email ~ '^[a-z]+[.][a-z]+[.][0-9]+@example[.]com$'""")
+    result = dict(row.split('|') for row in entries)
+    if len(result) != len(entries):
+        raise ValueError('Ambiguous seed email')
+    return result
+
+
+def export_logins(people):
+    mobiles = seeded_mobiles()
+    with (PRIVATE/'mobile-logins.csv').open('w',newline='') as f:
+        writer = csv.writer(f)
+        writer.writerow(['fullName','mobile','password'])
+        for p in people:
+            writer.writerow([p['fullName'],mobiles[p['email']],p['password']])
+
+
 def main():
     os.umask(0o077)
     PRIVATE.mkdir(exist_ok=True)
-    existing = dict(row.split('|') for row in sql('wallet', """
-        SELECT handle,coalesce(email,'') FROM users WHERE handle ~ '^sim_in_[0-9]{4}$'"""))
+    existing = seeded_mobiles()
     if existing and not (PRIVATE / 'seed-logins.csv').exists():
         raise ValueError('Restore the matching .local/seed-logins.csv before resuming')
     sql('bank','SELECT account_number FROM accounts LIMIT 0')
     people = profiles()
-    if any(p['handle'] in existing and existing[p['handle']] != p['email'] for p in people):
-        raise ValueError('Seed handle collision')
     backfill()
-    new = [p for p in people if p['handle'] not in existing]
+    new = [p for p in people if p['email'] not in existing]
     with ThreadPoolExecutor(max_workers=2) as pool:
         for i,_ in enumerate(pool.map(register,new),1):
             if i%100==0:
                 print('Registered',i,'of',len(new),flush=True)
+    export_logins(people)
     bank = provision()
     print('Verified bank accounts:',len(bank))
 

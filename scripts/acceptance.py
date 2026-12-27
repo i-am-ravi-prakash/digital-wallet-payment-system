@@ -28,19 +28,20 @@ def call(path, token='', data=None, key=None, expected=200):
 
 
 def register(name):
-    profile = dict(handle=name+suffix, password=password)
+    profile = dict(password=password)
     registration = dict(profile, fullName=name.title()+' Tester', email=name+'@example.com')
     call('auth/register', data=profile, expected=400)
     call('auth/register', data=dict(registration,fullName='  '), expected=400)
     created = call('auth/register', data=registration)
-    call('auth/register', data=registration, expected=409)
+    call('auth/register', data=dict(registration,handle='customer_choice'), expected=400)
     mobile_login = dict(mobile=created['mobile'],password=password)
-    by_number = call('auth/login', data=mobile_login)
+    session = call('auth/login', data=mobile_login)
     call('auth/login', data=dict(mobile_login,password='wrong-password'), expected=401)
-    call('auth/login', data=dict(mobile_login,handle=profile['handle']), expected=400)
-    session = call('auth/login', data=profile)
-    assert created['id'] == by_number['id'] == session['id']
-    assert balance(by_number['token'])['fullName'] == registration['fullName'] == session['fullName']
+    call('auth/login', data=dict(mobile_login,handle='customer_choice'), expected=400)
+    call('auth/login', data=profile, expected=400)
+    assert all('handle' not in r for r in (created,session,balance(session['token'])))
+    assert created['id'] == session['id']
+    assert balance(session['token'])['fullName'] == registration['fullName'] == session['fullName']
     assert re.fullmatch('[6-9][0-9]{9}', created['mobile'])
     assert created['mobile'] == session['mobile'] == balance(session['token'])['mobile']
     return session['token']
@@ -86,7 +87,7 @@ print('PASS   authentication, deposit, duplicate callback, Kafka receipt and ide
 alice, bruno, carol = [balance(t)['mobile'] for t in (a,b,c)]
 assert len({alice,bruno,carol}) == 3
 call('wallets/resolve', data=dict(mobile=bruno), expected=401)
-assert call('wallets/resolve', a, dict(mobile=bruno)) == dict(handle='bruno'+suffix, mobile=bruno, fullName='Bruno Tester')
+assert call('wallets/resolve', a, dict(mobile=bruno)) == dict(mobile=bruno, fullName='Bruno Tester')
 send = dict(amount=6000, peer=bruno)
 for invalid in ('5000000000','900000000','90000000000','+919000000000'):
     call('transfers/p2p', a, dict(send, peer=invalid), expected=400)
@@ -94,13 +95,14 @@ call('transfers/p2p', a, dict(send, peer='6000000000'), expected=404)
 call('transfers/p2p', a, dict(send, peer=alice), expected=409)
 call('money-requests', a, dict(send, peer=alice), expected=409)
 call('transfers/deposit', a, send, expected=400)
-legacy = call('money-requests', a, dict(send, peer='bruno'+suffix))
-call('money-requests/'+legacy['id']+'/cancel', a, {})
-print('PASS   mobile assignment, recipient lookup, validation and legacy handles', flush=True)
+for path in ('money-requests','transfers/p2p'):
+    call(path,a,dict(send,peer='bruno'+suffix),expected=400)
+print('PASS   mobile-only authentication, transfer addressing and recipient lookup', flush=True)
 call('transfers/p2p', a, dict(send, amount=0), expected=400)
-call('transfers/p2p', a, dict(send, peer='alice'+suffix), expected=409)
 outcomes = race(lambda i: call('transfers/p2p', a, send, expected=[200,409]))
 assert sum('id' in r for r in outcomes) == 3
+assert all(r['peer']=='Bruno Tester' for r in outcomes if 'id' in r)
+assert call('transactions',b)[0]['peer']=='Alice Tester'
 assert balance(a)['available'] == 2000 and balance(b)['total'] == 18000
 print('PASS   eight concurrent spends, exactly three affordable payments', flush=True)
 
