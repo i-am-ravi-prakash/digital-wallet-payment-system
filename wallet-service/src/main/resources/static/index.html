@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rupee · Wallet simulator</title><link rel="stylesheet" href="/wallet.css">
+<script defer src="/wallet.js"></script>
+</head>
+<body>
+<header><div><strong class="brand"><i>₹</i> Rupee</strong><span class="badge">SIMULATOR</span></div>
+<div id="profile" hidden><select id="identity" aria-label="Switch demo wallet"></select><button class="plain" id="logout">Sign out</button></div></header>
+<main>
+<section id="welcome">
+<div class="intro">
+<p class="label">DIGITAL WALLET &nbsp; / &nbsp; INR</p>
+<h1>Two wallets.<br>One payment<br>playground<span>.</span></h1>
+<p>Move simulated rupees between friends, approve a request or test a bank timeout. No real money changes hands.</p>
+<button id="demo">Try two demo wallets &nbsp; →</button>
+<p class="small">Start with ₹500 in the first wallet. Switch users in the header to see both sides of a transfer.</p>
+</div>
+<form id="login" class="card">
+<h2>Open your wallet</h2>
+<label>Handle<input name="handle" required pattern="[a-z][a-z0-9_]{2,31}" placeholder="ravi_01" autocomplete="username"></label>
+<small>3–32 lowercase letters, digits or underscores. Start with a letter.</small>
+<label>Password<input name="password" type="password" required minlength="10" maxlength="72" autocomplete="current-password" placeholder="At least 10 characters"></label>
+<button value="login">Sign in</button><button value="register" class="secondary">Create a wallet</button>
+<small>Each wallet includes a simulated bank account with ₹10,000.</small>
+</form>
+</section>
+<section id="desk" hidden>
+<div class="row"><h2 id="greeting"></h2><button class="plain" id="refresh">↻ Refresh</button></div>
+<div class="grid">
+<div>
+<div class="balance"><div class="label">AVAILABLE BALANCE</div><strong id="available">—</strong>
+<div class="row"><div>On hold<b id="hold">—</b></div><div>Wallet total<b id="total">—</b></div><div>Simulated bank<b id="bank">—</b></div></div></div>
+<div class="card"><div class="row"><h2>Money requests</h2><select id="side" aria-label="Request direction"><option value="incoming">Incoming</option><option value="outgoing">Outgoing</option></select></div>
+<div id="requests"></div></div>
+</div>
+<form class="card" id="move">
+<h2>Move money</h2>
+<nav id="tabs"><button type="button" data-mode="p2p" class="active">Send</button><button type="button" data-mode="request">Request</button><button type="button" data-mode="deposit">Add</button><button type="button" data-mode="withdrawal">Withdraw</button></nav>
+<label id="peerLabel">Peer handle<input name="peer" required placeholder="amit_02" pattern="[a-z][a-z0-9_]{2,31}"></label>
+<label id="faultLabel" hidden>Simulate bank response<select name="fault"><option value="NORMAL">Success</option><option value="DECLINE">Decline</option><option value="DELAY">15 second delay</option><option value="TIMEOUT">Timeout after bank commit</option><option value="DUPLICATE">Duplicate callback</option></select></label>
+<label>Amount in rupees<input required name="amount" inputmode="decimal" pattern="[0-9]{1,7}([.][0-9]{1,2})?" placeholder="0.00"></label>
+<button id="confirm">Send money</button>
+<small id="hint"></small>
+</form>
+</div>
+<div class="card"><div class="row"><h2>Transaction history</h2><div class="row">
+<select id="period" aria-label="History period"><option>Weekly</option><option selected>Monthly</option><option>Quarterly</option><option>Yearly</option></select>
+<input id="date" aria-label="Date within period" type="date"></div></div>
+<div id="history"></div><button id="more" class="plain" hidden>Load older payments</button>
+<small>Calendar periods use India Standard Time. Weeks start on Monday.</small></div>
+</section>
+<aside id="message" role="status" hidden></aside>
+</main>
+</body></html>

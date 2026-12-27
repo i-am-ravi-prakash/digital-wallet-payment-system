@@ -1,0 +1,112 @@
+package com.ravi.wallet;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.*;
+import java.time.*;
+import java.time.temporal.*;
+import java.util.*;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
+
+@io.swagger.v3.oas.annotations.security.SecurityRequirement(name="walletToken")
+@RestController
+@RequestMapping("/api/v1")
+class Api {
+    enum Kind { P2P, DEPOSIT, WITHDRAWAL, REQUEST }
+    enum Fault { NORMAL, DECLINE, TIMEOUT, DELAY, DUPLICATE }
+    record Instruction(@Min(1) @Max(Transfers.MAX) long amount,
+                       @Pattern(regexp="[a-z][a-z0-9_]{2,31}") String peer, Fault fault) {
+        Instruction { if(fault==null) fault=Fault.NORMAL; }
+    }
+    private final Transfers transfers;
+    private final JdbcTemplate db;
+
+    Api(Transfers transfers,JdbcTemplate db) { this.transfers=transfers; this.db=db; }
+
+    @GetMapping("/wallets/me/balance")
+    Map<String,Object> balance(@RequestAttribute UUID user) {
+        return db.queryForMap("select handle,total,reserved,total-reserved as available,'INR' as currency from wallets where id=?",user);
+    }
+
+    @PostMapping("/transfers/{type:p2p|deposit|withdrawal}")
+    Object transfer(@RequestAttribute UUID user,@RequestHeader("Idempotency-Key") String key,
+                    @PathVariable String type,@RequestBody @Valid Instruction input) {
+        var id=transfers.initiate(user,key,Kind.valueOf(type.toUpperCase(Locale.ROOT)),input);
+        return detail(user,id);
+    }
+
+    @PostMapping("/money-requests")
+    Object request(@RequestAttribute UUID user,@RequestHeader("Idempotency-Key") String key,
+                   @RequestBody @Valid Instruction input) {
+        return Map.of("id",transfers.initiate(user,key,Kind.REQUEST,input));
+    }
+
+    @PostMapping("/money-requests/{id}/{action:accept|reject|cancel}")
+    Object decide(@RequestAttribute UUID user,@RequestHeader("Idempotency-Key") String key,
+                  @PathVariable UUID id,@PathVariable String action) {
+        UUID result=transfers.decide(user,key,id,action);
+        return action.equals("accept") ? detail(user,result) : Map.of("id",id);
+    }
+
+    @GetMapping("/money-requests/{side:incoming|outgoing}")
+    Object requests(@RequestAttribute UUID user,@PathVariable String side) {
+        String match=side.equals("incoming") ? "r.payer" : "r.requester";
+        return db.queryForList("""
+                select r.id,a.handle requester,b.handle payer,r.amount,r.state,r.created,r.expires
+                from requests r join wallets a on a.id=r.requester join wallets b on b.id=r.payer
+                where %s=? order by r.created desc limit 100
+                """.formatted(match),user);
+    }
+
+    static final String READ="""
+            select p.id,p.kind,p.amount,p.state,p.created,p.request_id,
+                case when p.peer=? or kind='DEPOSIT' then 'CREDIT' else 'DEBIT' end direction,
+                case when p.peer=? then a.handle else b.handle end peer, i.received as receipt
+            from payments p join wallets a on a.id=p.owner left join wallets b on b.id=p.peer
+            left join inbox i on i.id=p.id
+            where (p.owner=? or p.peer=?)
+            """;
+
+    @GetMapping("/transactions/{id}")
+    Object detail(@RequestAttribute UUID user,@PathVariable UUID id) {
+        var rows=db.queryForList(READ+" and p.id=?",user,user,user,user,id);
+        if(rows.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Payment missing");
+        return rows.getFirst();
+    }
+
+    static LocalDate start(LocalDate date,String period) {
+        return switch(period) {
+            case "weekly" -> date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+            case "monthly" -> date.withDayOfMonth(1);
+            case "quarterly" -> date.withDayOfMonth(1).minusMonths((date.getMonthValue()-1)%3);
+            case "yearly" -> date.withDayOfYear(1);
+            default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid period");
+        };
+    }
+
+    @GetMapping("/transactions")
+    Object history(@RequestAttribute UUID user,@RequestParam(defaultValue="monthly") String period,
+                   @RequestParam(required=false) LocalDate date,@RequestParam(required=false) UUID before,
+                   @RequestParam(defaultValue="25") int limit) {
+        if(limit<1 || limit>100) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Limit must be 1–100");
+        ZoneId zone=ZoneId.of("Asia/Kolkata");
+        LocalDate first=start(date==null?LocalDate.now(zone):date,period);
+        LocalDate end=switch(period) {
+            case "weekly" -> first.plusWeeks(1);
+            case "monthly" -> first.plusMonths(1);
+            case "quarterly" -> first.plusMonths(3);
+            default -> first.plusYears(1);
+        };
+        var params=new ArrayList<Object>(List.of(user,user,user,user,first.atStartOfDay(zone).toOffsetDateTime(),
+                end.atStartOfDay(zone).toOffsetDateTime()));
+        String sql=READ+" and p.created>=? and p.created<?";
+        if(before!=null) {
+            sql+=" and (p.created,p.id)<(select created,id from payments where id=? and (owner=? or peer=?))";
+            params.addAll(List.of(before,user,user));
+        }
+        params.add(limit);
+        return db.queryForList(sql+" order by p.created desc,p.id desc limit ?",params.toArray());
+    }
+}

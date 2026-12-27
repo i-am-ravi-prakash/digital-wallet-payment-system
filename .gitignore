@@ -1,0 +1,9 @@
+.env
+.local/
+target/
+.idea/
+*.iml
+.DS_Store
+__pycache__/
+.env.*
+!.env.example

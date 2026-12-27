@@ -1,0 +1,20 @@
+name: Wallet verification
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - run: ./scripts/start.sh
+      - run: python3 scripts/acceptance.py
+      - run: ./scripts/check-ledger.sh
+      - if: always()
+        run: docker compose stop

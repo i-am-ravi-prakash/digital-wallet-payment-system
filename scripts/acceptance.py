@@ -1,0 +1,113 @@
+"""Exercise the two live applications with fresh synthetic identities and real Kafka."""
+import json
+import time
+import uuid
+from concurrent.futures import ThreadPoolExecutor
+from urllib.request import Request, urlopen
+from urllib.error import HTTPError
+
+BASE = 'http://127.0.0.1:8090/api/v1/'
+suffix = uuid.uuid4().hex[:10]
+password = uuid.uuid4().hex
+
+
+def call(path, token='', data=None, key=None, expected=200):
+    headers = {'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json',
+               'Idempotency-Key': key or str(uuid.uuid4())}
+    req = Request(BASE + path, json.dumps(data).encode() if data is not None else None, headers)
+    try:
+        with urlopen(req, timeout=25) as response:
+            code, payload = response.status, response.read()
+    except HTTPError as exc:
+        code, payload = exc.code, exc.read()
+    if code not in ([expected] if isinstance(expected, int) else expected):
+        raise AssertionError((path, code, payload[:280]))
+    return json.loads(payload) if payload else {}
+
+
+def register(name):
+    profile = dict(handle=name+suffix, password=password)
+    call('auth/register', data=profile)
+    return call('auth/login', data=profile)['token']
+
+
+def wait(token, payment, target='SUCCESS', receipt=False):
+    for _ in range(120):
+        r = call('transactions/'+payment['id'], token)
+        if r['state'] == target and (not receipt or r['receipt']):
+            return r
+        time.sleep(.4)
+    raise AssertionError(r)
+
+
+def balance(token):
+    return call('wallets/me/balance', token)
+
+
+def bank(token):
+    return call('bank-account', token)['balance']
+
+
+def race(fn):
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        return list(pool.map(fn, range(8)))
+
+
+a, b, c = [register(name) for name in ('alice','bruno','carol')]
+call('wallets/me/balance', expected=401)
+assert balance(a)['total'] == 0 and bank(a) == 1000000
+payment = call('transfers/deposit', a, dict(amount=20000, fault='DUPLICATE'), 'first')
+wait(a, payment, receipt=True)
+assert call('transfers/deposit', a, dict(amount=20000, fault='DUPLICATE'), 'first')['id'] == payment['id']
+call('transfers/deposit', a, dict(amount=20001), 'first', 409)
+call('transactions/'+payment['id'], c, expected=404)
+assert balance(a)['total'] == 20000 and bank(a) == 980000
+print('PASS   authentication, deposit, duplicate callback, Kafka receipt and idempotency', flush=True)
+
+send = dict(amount=6000, peer='bruno'+suffix)
+call('transfers/p2p', a, dict(send, amount=0), expected=400)
+call('transfers/p2p', a, dict(send, peer='alice'+suffix), expected=409)
+outcomes = race(lambda i: call('transfers/p2p', a, send, expected=[200,409]))
+assert sum('id' in r for r in outcomes) == 3
+assert balance(a)['available'] == 2000 and balance(b)['total'] == 18000
+print('PASS   eight concurrent spends, exactly three affordable payments', flush=True)
+
+def ask():
+    return 'money-requests/' + call('money-requests', a, dict(send, amount=1000))['id'] + '/'
+
+r = ask()
+assert call('money-requests/incoming', b)[0]['id'] in r
+assert call('money-requests/outgoing', a)[0]['id'] in r
+call(r+'accept', c, {}, expected=403)
+answers = race(lambda i: call(r+'accept', b, {}, expected=[200,409]))
+assert sum('id' in entry for entry in answers) == 1
+assert balance(a)['total'] == 3000 and balance(b)['total'] == 17000
+call(ask()+'reject', b, {})
+call(ask()+'cancel', a, {})
+print('PASS   request authorization, concurrent acceptance, rejection and cancellation', flush=True)
+
+wait(a,call('transfers/withdrawal', a, dict(amount=2000,fault='DECLINE')), 'FAILED')
+assert balance(a)['available'] == 3000
+w = call('transfers/withdrawal', a, dict(amount=2500, fault='TIMEOUT'))
+assert balance(a)['reserved'] == 2500
+call('transfers/p2p', a, dict(send, amount=501), expected=409)
+wait(a,w,receipt=True)
+assert balance(a)['available'] == 500 and bank(a) == 982500
+wait(a,call('transfers/deposit', a, dict(amount=1000001)), 'FAILED')
+assert balance(a)['total'] == 500
+print('PASS   denied withdrawal, ambiguous bank timeout, hold, reconciliation and denied deposit', flush=True)
+for period in ['weekly','monthly','quarterly','yearly']:
+    url = 'transactions?period='+period
+    entries = call(url, a)
+    assert len(entries) == 8 and entries[0]['state']=='FAILED'
+    assert call(url+'&limit=2&before='+entries[1]['id'], a)==entries[2:4]
+assert not call('transactions?period=yearly&date=2001-01-01', a)
+print('PASS   four history periods, empty period and cursor pagination')
+
+delayed = call('transfers/withdrawal', b, dict(amount=1000, fault='DELAY'))
+assert balance(b)['reserved'] == 1000 and balance(b)['available'] == 16000
+time.sleep(3)
+assert call('transactions/'+delayed['id'], b)['state'] == 'PENDING'
+wait(b, delayed, receipt=True)
+assert balance(b)['reserved'] == 0 and balance(b)['total'] == 16000 and bank(b) == 1001000
+print('PASS   delayed payout holds funds until confirmation')

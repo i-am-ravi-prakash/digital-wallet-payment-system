@@ -1,0 +1,6 @@
+.git
+.env*
+.local
+**/src/
+**/target/classes/
+**/target/test-classes/
