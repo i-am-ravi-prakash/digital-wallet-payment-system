@@ -14,14 +14,14 @@ Start Docker Desktop. Install JDK 21, Python 3, curl and OpenSSL. Open this fold
 
 Open [Rupee at localhost:8090](http://127.0.0.1:8090). Select **Try two demo wallets**. The app registers two synthetic users and initiates a ₹500 deposit for Ravi. Each simulated bank account starts with ₹10,000. Allow a few seconds for bank settlement.
 
-Each new or existing wallet has a unique simulated 10-digit Indian mobile number. Find **My mobile** on the balance card and use **Copy** to share the digits. For **Send** or **Request**, enter the other wallet's number without +91 or spaces. Check the handle and number in the confirmation prompt. These numbers are local aliases only. Never call or text them. Sign in with your existing handle and password.
+Each new or existing wallet has a unique simulated 10-digit Indian mobile number. Find **My mobile** on the balance card and use **Copy** to share the digits. For **Send** or **Request**, enter the other wallet's number without +91 or spaces. Check the recipient name, handle and number in the confirmation prompt. These numbers are local aliases only. Never call or text them. Sign in with your handle or assigned mobile number plus your password.
 
 1. Send ₹125.50 to Amit using his prefilled number. Ravi should have ₹374.50 available.
 2. Select **Request**, enter ₹25 and submit. Use the header selector to switch to Amit, then choose **Incoming** and **Pay now**. Ravi should now have ₹399.50.
 3. Switch back to Ravi. Under **Withdraw**, choose **15 second delay** and withdraw ₹100. Available funds fall to ₹299.50 while ₹100 is on hold. After confirmation the hold clears and the simulated bank balance increases.
 4. Use **Add** to test a declined deposit or duplicate callback. Choose a date and a calendar period in history to inspect earlier attempts.
 
-Demo login tokens live in this tab and expire after one hour. Demo data remains in PostgreSQL. To return in another session, create your own wallet with a handle and password instead of using temporary accounts. Sign out to change accounts.
+Demo login tokens live in this tab and expire after one hour. Demo data remains in PostgreSQL. To return in another session, select **Create a wallet** and provide a handle, fictional full name, optional test email and password. Sign out to change accounts.
 
 ```bash
 docker compose ps
@@ -30,6 +30,20 @@ docker compose stop
 ```
 
 Use the same start script after a stop. Keep the generated `.env` with its original database volume. Changing credentials without updating existing database roles prevents startup. The two published ports, 8090 and 8091, bind to loopback. PostgreSQL and Kafka are internal. No AI or incident copilot service is required.
+
+## Customers and balances
+
+Flyway V3 moves customer details to `users`, keeps the original wallet UUID in `wallets.wallet_id` and stores paise in `wallet_balance`. Existing accounts retain their passwords, mobile numbers and history. Names and signup dates that were never collected remain null. The app displays the handle for those customers.
+
+Use the database-only `wallet_summary` view to see each customer, wallet and INR balance. To browse all application tables offline, run the exporter with Python 3.9+ while PostgreSQL is running.
+
+```bash
+docker compose exec -T postgres psql -U wallet -d wallet -c 'TABLE wallet_summary'
+python3 scripts/explore.py
+open .local/wallet-data/explorer.html
+```
+
+Regenerate after changes. The HTML and JSON snapshots contain private simulator records including password hashes. Keep them local. See [migration and locking details](docs/DESIGN.md).
 
 ## Design
 
@@ -60,6 +74,7 @@ The Java services each use a 256 MiB heap cap and Kafka uses a 384 MiB heap cap.
 ```bash
 ./mvnw verify
 # The following commands need the running stack
+./scripts/check-migration.sh
 python3 scripts/acceptance.py
 ./scripts/check-ledger.sh
 ./scripts/check-dlt.sh

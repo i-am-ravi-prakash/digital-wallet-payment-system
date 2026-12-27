@@ -14,6 +14,7 @@ jobs:
           java-version: '21'
           cache: maven
       - run: ./scripts/start.sh
+      - run: ./scripts/check-migration.sh
       - run: python3 scripts/acceptance.py
       - run: ./scripts/check-ledger.sh
       - if: always()

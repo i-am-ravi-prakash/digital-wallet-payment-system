@@ -33,17 +33,28 @@ class Transfers {
         return (UUID)prior.get("result");
     }
 
-    record Recipient(UUID id,String handle) {}
+    record Recipient(UUID id,String handle,String name) {}
 
     Recipient recipient(UUID user,String address) {
-        String sql=address.matches(Api.MOBILE)
-                ? "select id,handle from wallets where mobile=?"
-                : "select id,handle from wallets where handle=?";
-        var matches=db.query(sql,(rs,n)->new Recipient(rs.getObject("id",UUID.class),rs.getString("handle")),address);
+        var matches=db.query("""
+                select wallet_id,handle,coalesce(full_name,handle) as name
+                from users u join wallets w using(user_id)
+                where (mobile_number=? or handle=?) and u.status='ACTIVE' and w.status='ACTIVE'
+                """,(rs,n)->new Recipient(rs.getObject("wallet_id",UUID.class),rs.getString("handle"),
+                        rs.getString("name")),address,address);
         if(matches.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"No wallet found for this recipient");
         var recipient=matches.getFirst();
         if(user.equals(recipient.id())) throw conflict("Choose another wallet");
         return recipient;
+    }
+
+    private void requireActive(UUID first,UUID second) {
+        var active=db.queryForList("""
+                select wallet_id from wallets w join users u using(user_id)
+                where wallet_id in (?,?) and u.status='ACTIVE' and w.status='ACTIVE'
+                order by wallet_id for share of w,u
+                """,UUID.class,first,second);
+        if(active.size()!=(first.equals(second)?1:2)) throw conflict("Wallet unavailable");
     }
 
     @Transactional
@@ -54,12 +65,14 @@ class Transfers {
         return once(user,key,kind+"|"+input.amount()+"|"+input.peer()+"|"+input.fault(),id->{
             if(peerPayment) {
                 UUID peer=recipient(user,input.peer()).id();
-                if(kind==Api.Kind.REQUEST)
+                if(kind==Api.Kind.REQUEST) {
+                    requireActive(user,peer);
                     db.update("insert into requests(id,requester,payer,amount) values(?,?,?,?)",id,user,peer,input.amount());
-                else send(id,user,peer,input.amount(),null);
+                } else send(id,user,peer,input.amount(),null);
             } else {
+                requireActive(user,user);
                 if(kind==Api.Kind.WITHDRAWAL && db.update("""
-                        update wallets set reserved=reserved+? where id=? and total-reserved>=?
+                        update wallet_balance set reserved_balance=reserved_balance+? where wallet_id=? and available_balance>=?
                         """,input.amount(),user,input.amount())==0) throw conflict("Insufficient available funds");
                 db.update("insert into payments(id,owner,kind,amount,state,fault) values(?,?,?,?,'PENDING',?)",
                         id,user,kind.name(),input.amount(),input.fault().name());
@@ -69,10 +82,14 @@ class Transfers {
 
     private void send(UUID id,UUID from,UUID to,long amount,UUID request) {
         // Canonical locking order also covers simultaneous opposite-direction transfers.
-        db.queryForList("select id from wallets where id in (?,?) order by id for no key update",from,to);
-        if(db.update("update wallets set total=total-? where id=? and total-reserved>=?",amount,from,amount)==0)
+        requireActive(from,to);
+        if(db.queryForList("""
+                select wallet_id from wallet_balance where wallet_id in (?,?)
+                order by wallet_id for no key update
+                """,from,to).size()!=2) throw conflict("Balance unavailable");
+        if(db.update("update wallet_balance set total_balance=total_balance-? where wallet_id=? and available_balance>=?",amount,from,amount)==0)
             throw conflict("Insufficient available funds");
-        db.update("update wallets set total=total+? where id=?",amount,to);
+        db.update("update wallet_balance set total_balance=total_balance+? where wallet_id=?",amount,to);
         db.update("insert into payments(id,owner,peer,amount,kind,state,request_id) values(?,?,?,?,'P2P','SUCCESS',?)",
                 id,from,to,amount,request);
     }

@@ -71,7 +71,7 @@ async function enter(){
   }));
   sessionStorage.setItem('accounts',JSON.stringify(accounts));
   el('identity').replaceChildren(...accounts.map(person=>new Option('@'+person.handle,person.handle,false,person===user)));
-  el('greeting').textContent='Wallet overview';
+  el('greeting').textContent=user.fullName || '@'+user.handle;
   form.reset();
   form.elements.peer.value=accounts.find(person=>person!==user)?.mobile || '';
   el('mobile').textContent=user.mobile;
@@ -80,11 +80,33 @@ async function enter(){
   return refresh();
 }
 
+let registering=false;
+const fields=el('login').elements;
+el('toggleAuth').onclick=()=>{
+  registering=!registering;
+  el('signup').hidden=!registering;
+  fields.fullName.required=registering;
+  fields.identifier.pattern=registering?'[a-z][a-z0-9_]{2,31}':'[a-z][a-z0-9_]{2,31}|[6-9][0-9]{9}';
+  fields.identifier.placeholder=registering?'ravi_01':'Handle or 10 digits';
+  fields.password.autocomplete=registering?'new-password':'current-password';
+  el('authTitle').textContent=registering?'Create a wallet':'Open your wallet';
+  el('loginLabel').textContent=registering?'Handle':'Handle or mobile number';
+  el('submitAuth').textContent=registering?'Register':'Sign in';
+  el('toggleAuth').textContent=registering?'Back to sign in':'Create a wallet';
+  fields.email.value='';
+};
 el('login').onsubmit=e=>{
   e.preventDefault();
-  const input=Object.fromEntries(new FormData(e.target));
+  const identifier=fields.identifier.value;
+  const input={password:fields.password.value};
+  if(registering){
+    input.handle=identifier;
+    input.fullName=fields.fullName.value.trim();
+    if(!input.fullName) return notify('Enter a name.',true);
+    if(fields.email.value) input.email=fields.email.value;
+  } else input[/^[0-9]/.test(identifier)?'mobile':'handle']=identifier;
   run(async()=>{
-    user=await api('auth/'+e.submitter.value,input);
+    user=await api(registering?'auth/register':'auth/login',input);
     accounts=[user];
     e.target.reset();
     await enter();
@@ -92,8 +114,8 @@ el('login').onsubmit=e=>{
 };
 el('demo').onclick=()=>run(async()=>{
   const suffix=crypto.randomUUID().slice(0,7);
-  const create=name=>api('auth/register',{handle:name+'_'+suffix,password:crypto.randomUUID()});
-  accounts=await Promise.all([create('ravi'),create('amit')]);
+  const create=(name,fullName)=>api('auth/register',{handle:name+'_'+suffix,fullName,password:crypto.randomUUID()});
+  accounts=await Promise.all([create('ravi','Ravi Prakash'),create('amit','Amit Kumar')]);
   user=accounts[0];
   await api('transfers/deposit',{amount:50000});
   await enter();
@@ -128,7 +150,8 @@ form.onsubmit=e=>{
     if(body.peer){
       const recipient=await api('wallets/resolve',{mobile:body.peer});
       const action=mode==='request'?'Request '+money(amount)+' from':'Send '+money(amount)+' to';
-      if(!window.confirm(action+' @'+recipient.handle+' (+91 '+recipient.mobile+')?')) return;
+      const display=recipient.fullName===recipient.handle?'@'+recipient.handle:recipient.fullName+' (@'+recipient.handle+')';
+      if(!window.confirm(action+' '+display+' (+91 '+recipient.mobile+')?')) return;
     }
     const result=await command(mode==='request'?'money-requests':'transfers/'+mode,body);
     if(mode==='request') el('side').value='outgoing';
@@ -155,7 +178,9 @@ function entry(title,subtitle,r,credit=false){
 function drawRequests(items,side){
   const incoming=side==='incoming';
   const list=items.map(r=>{
-    const row=entry((incoming?'From @'+r.requester:'To @'+r.payer),dateTime(r.created),r);
+    const handle=incoming?r.requester:r.payer;
+    const name=incoming?r.requester_name:r.payer_name;
+    const row=entry((incoming?'From ':'To ')+(name?name+' · ':'')+'@'+handle,dateTime(r.created),r);
     if(r.state==='PENDING'){
       const actions=node('div','','row');
       for(const action of incoming?['accept','reject']:['cancel']){

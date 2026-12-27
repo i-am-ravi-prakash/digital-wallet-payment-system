@@ -29,13 +29,18 @@ class Api {
 
     @GetMapping("/wallets/me/balance")
     Map<String,Object> balance(@RequestAttribute UUID user) {
-        return db.queryForMap("select handle,mobile,total,reserved,total-reserved as available,'INR' as currency from wallets where id=?",user);
+        return db.queryForMap("""
+                select handle,full_name as "fullName",mobile_number as mobile,currency,
+                       total_balance as total,reserved_balance as reserved,available_balance as available
+                from wallets join users using(user_id) join wallet_balance using(wallet_id)
+                where wallet_id=?
+                """,user);
     }
 
     @PostMapping("/wallets/resolve")
     Object resolve(@RequestAttribute UUID user,@RequestBody @Valid MobileLookup input) {
         var recipient=transfers.recipient(user,input.mobile());
-        return Map.of("handle",recipient.handle(),"mobile",input.mobile());
+        return Map.of("handle",recipient.handle(),"mobile",input.mobile(),"fullName",recipient.name());
     }
 
     @PostMapping("/transfers/{type:p2p|deposit|withdrawal}")
@@ -62,8 +67,10 @@ class Api {
     Object requests(@RequestAttribute UUID user,@PathVariable String side) {
         String match=side.equals("incoming") ? "r.payer" : "r.requester";
         return db.queryForList("""
-                select r.id,a.handle requester,b.handle payer,r.amount,r.state,r.created,r.expires
-                from requests r join wallets a on a.id=r.requester join wallets b on b.id=r.payer
+                select r.id,a.handle requester,b.handle payer,a.full_name requester_name,b.full_name payer_name,r.amount,r.state,r.created,r.expires
+                from requests r
+                join wallets wa on wa.wallet_id=r.requester join users a on a.user_id=wa.user_id
+                join wallets wb on wb.wallet_id=r.payer join users b on b.user_id=wb.user_id
                 where %s=? order by r.created desc limit 100
                 """.formatted(match),user);
     }
@@ -72,7 +79,9 @@ class Api {
             select p.id,p.kind,p.amount,p.state,p.created,p.request_id,
                 case when p.peer=? or kind='DEPOSIT' then 'CREDIT' else 'DEBIT' end direction,
                 case when p.peer=? then a.handle else b.handle end peer, i.received as receipt
-            from payments p join wallets a on a.id=p.owner left join wallets b on b.id=p.peer
+            from payments p
+            join wallets wa on wa.wallet_id=p.owner join users a on a.user_id=wa.user_id
+            left join wallets wb on wb.wallet_id=p.peer left join users b on b.user_id=wb.user_id
             left join inbox i on i.id=p.id
             where (p.owner=? or p.peer=?)
             """;

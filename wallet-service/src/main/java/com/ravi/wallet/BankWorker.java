@@ -87,8 +87,12 @@ class BankWorker {
     private void settle(Result r) {
         if(db.update("update payments set state=? where id=? and state='PENDING'",r.state,r.id)==0) return;
         long posted=r.state.equals("SUCCESS")?r.amount:0;
-        if(r.kind.equals("WITHDRAWAL"))
-            db.update("update wallets set total=total-?,reserved=reserved-? where id=?",posted,r.amount,r.owner);
-        else db.update("update wallets set total=total+? where id=?",posted,r.owner);
+        int changed=r.kind.equals("WITHDRAWAL")
+                ? db.update("""
+                        update wallet_balance set total_balance=total_balance-?,reserved_balance=reserved_balance-?
+                        where wallet_id=?
+                        """,posted,r.amount,r.owner)
+                : db.update("update wallet_balance set total_balance=total_balance+? where wallet_id=?",posted,r.owner);
+        if(changed!=1) throw new IllegalStateException("Missing balance during bank settlement");
     }
 }

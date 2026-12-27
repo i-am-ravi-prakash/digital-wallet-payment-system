@@ -6,10 +6,13 @@ BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY;
 DO $$
 BEGIN
   IF EXISTS (
-    SELECT 1 FROM wallets w
-    WHERE total <> coalesce((SELECT sum(delta) FROM ledger_entries WHERE account=w.id),0)
-       OR reserved <> coalesce((SELECT sum(amount) FROM payments p
-          WHERE p.owner=w.id AND kind='WITHDRAWAL' AND state='PENDING'),0)
+    SELECT 1 FROM users u FULL JOIN wallets w USING(user_id)
+    FULL JOIN wallet_balance b USING(wallet_id)
+    WHERE u.user_id IS NULL OR w.wallet_id IS NULL OR b.wallet_id IS NULL
+       OR available_balance <> total_balance-reserved_balance
+       OR total_balance <> coalesce((SELECT sum(delta) FROM ledger_entries WHERE account=w.wallet_id),0)
+       OR reserved_balance <> coalesce((SELECT sum(amount) FROM payments p
+          WHERE p.owner=w.wallet_id AND kind='WITHDRAWAL' AND state='PENDING'),0)
   ) THEN RAISE EXCEPTION 'Wallet balances disagree with postings or reservations'; END IF;
   IF EXISTS (
     SELECT 1 FROM payments p LEFT JOIN journal j ON j.payment=p.id

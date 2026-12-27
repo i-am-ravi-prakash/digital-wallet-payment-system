@@ -1,0 +1,67 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Rupee · PostgreSQL snapshot</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#163b3a;background:#f4f7f6;font:15px/1.55 system-ui}
+main{max-width:1650px;margin:auto;padding:3vw}
+header{background:#103b39;color:white;padding:26px;border-radius:18px}
+header b{color:#c5fb97;letter-spacing:2px;font-size:12px}
+h1{margin:6px 0;font-size:30px}
+header small{color:#daeeea}
+nav{display:flex;flex-wrap:wrap;gap:6px}
+a{color:#13433c;border:1px solid #cdded9;background:white;border-radius:8px;padding:6px 11px;text-decoration:none;font-size:14px}
+a:hover,a.active{background:#086556;color:white}
+h3{margin:15px 0 6px}
+h2{margin:0;font-size:21px}
+section{margin-top:22px;background:white;border-radius:14px;padding:18px;min-width:0}
+.tools{display:flex;align-items:center;flex-wrap:wrap;gap:14px;margin-bottom:14px}
+input[type=search]{padding:10px;border:1px solid #c1cdc8;border-radius:8px;width:min(100%,300px);font:inherit}
+article{overflow:auto;max-height:64vh;border:1px solid #dae5e1;border-radius:8px}
+table{border-spacing:0;width:100%;text-align:left;white-space:nowrap}
+th{position:sticky;top:0;background:#e3f0eb;padding:9px 12px}
+th small{display:block;color:#55756d;font-weight:400}
+td{font:13px/1.6 ui-monospace,monospace;padding:9px 12px;border-bottom:1px solid #e5eae8;white-space:pre}
+tr:nth-child(even){background:#f7faf9}
+td i{color:#82938f}
+details{margin-top:16px}
+summary{cursor:pointer}
+p{margin:7px 0}
+body:not(.reveal) .hash span{display:none}
+body:not(.reveal) .hash:after{content:'••••••••'}
+[hidden]{display:none!important}
+
+</style>
+<main>
+<header><b>RUPEE &nbsp; / &nbsp; POSTGRESQL</b><h1>Wallet database explorer</h1>
+<small>{{inventory}}</small></header>
+<details><summary>Database inventory</summary>{{databases}}</details>
+<p>Find a customer in <strong>wallet_summary</strong> to see rupees and both IDs.
+Join users to wallets by user_id, then match wallet_id to wallet_balance or bank.accounts.owner.
+Other amounts are in paise. A blank historical name or signup date means it was never collected.</p>
+{{navigation}}
+{{tables}}
+<p>Private local snapshot. Password hashes are hidden visually but included in the file. Keep both exports private.</p>
+</main>
+<script>
+const sections=[...document.querySelectorAll('section')];
+function selectTable(){
+ const selected=sections.find(s=>s.dataset.key===location.hash.slice(1))||sections[0];
+ for(const s of sections)s.hidden=s!==selected;
+ for(const a of document.links)a.classList.toggle('active',a.hash==='#'+selected.dataset.key);
+}
+function filter(s){
+ const query=s.querySelector('input').value.toLowerCase().trim();
+ const rows=s.querySelectorAll('tbody tr');
+ let count=0;
+ for(const row of rows){
+ row.hidden=!!query&&![...row.cells].slice(1).some(c=>(!c.classList.contains('hash')||document.body.classList.contains('reveal'))&&c.textContent.toLowerCase().includes(query));
+ if(!row.hidden)count++;
+ }
+ s.querySelector('output').textContent=count+' / '+rows.length+' rows';
+}
+for(const s of sections)s.querySelector('input').oninput=()=>filter(s);
+document.querySelector('#show').onchange=e=>{document.body.classList.toggle('reveal',e.target.checked);filter(e.target.closest('section'))};
+window.onhashchange=selectTable;
+selectTable();
+</script></html>

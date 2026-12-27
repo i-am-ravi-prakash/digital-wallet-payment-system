@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Exercise upgrade of legacy rows and holds without touching public tables.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+{
+  echo "BEGIN; CREATE SCHEMA migration_test; SET LOCAL search_path = migration_test;"
+  cat wallet-service/src/main/resources/db/migration/V{1,2}__*.sql
+  cat <<'SQL'
+INSERT INTO wallets(id,handle,password_hash,total,reserved)
+VALUES ('00000000-0000-0000-0000-000000000001','legacy','hash_fixture',12500,2500);
+INSERT INTO payments(id,owner,amount,kind,state)
+SELECT gen_random_uuid(), id, total, 'DEPOSIT','SUCCESS' FROM wallets;
+INSERT INTO payments(id,owner,amount,kind,state)
+SELECT gen_random_uuid(), id, reserved, 'WITHDRAWAL','PENDING' FROM wallets;
+SQL
+  cat wallet-service/src/main/resources/db/migration/V3__*.sql
+  cat <<'SQL'
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM wallet_summary s JOIN users u USING(user_id)
+    WHERE s.wallet_id='00000000-0000-0000-0000-000000000001'
+      AND s.handle='legacy' AND s.full_name IS NULL AND u.password_hash='hash_fixture'
+      AND s.mobile_number='9000000001' AND total_inr=125 AND reserved_inr=25 AND available_inr=100
+      AND (SELECT count(*) FROM payments WHERE owner=s.wallet_id)=2
+      AND (SELECT sum(delta) FROM ledger_entries WHERE account=s.wallet_id)=12500
+  ) THEN RAISE EXCEPTION 'Incomplete upgrade'; END IF;
+  INSERT INTO users(handle,full_name,password_hash) VALUES ('next_user','New User','test');
+  IF (SELECT mobile_number FROM users WHERE handle='next_user') <> '9000000002'
+  THEN RAISE EXCEPTION 'Mobile sequence reset'; END IF;
+  BEGIN
+    UPDATE wallet_balance SET reserved_balance=total_balance+1;
+    RAISE EXCEPTION 'Invalid hold allowed';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+END $$;
+ROLLBACK;
+SQL
+} | docker compose exec -T postgres psql -Xq -U wallet -d wallet -v ON_ERROR_STOP=1
+echo "PASS   V3 migration, existing balance, hold, payments, mobile sequence and ledger"

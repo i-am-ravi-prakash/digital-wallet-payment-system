@@ -47,3 +47,4 @@ aside.error{background:#983c32}
 @media(max-width:780px){#welcome,.grid{display:block}.badge{display:none}.row{flex-wrap:wrap;gap:8px}.card,.balance{padding:19px}header>div{gap:5px}#identity{max-width:32vw}header{padding:12px 4%}.brand{font-size:20px}.balance b{font-size:15px}.entry>div{max-width:100%}}
 .balance .mobile{border-top:0;padding:0 0 18px;font-size:14px}
 .mobile #mobile{display:inline;user-select:all;font-variant-numeric:tabular-nums}
+#greeting,.entry b{overflow-wrap:anywhere;min-width:0}.entry>div{min-width:0}

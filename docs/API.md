@@ -9,7 +9,7 @@ Run in Bash or zsh. Choose another handle for each new registration or replace r
 ```bash
 base=http://127.0.0.1:8090/api/v1
 token=$(curl -fsS "$base/auth/register" -H 'Content-Type: application/json' \
-  -d '{"handle":"ravi_local","password":"demo-only-789"}' |
+  -d '{"handle":"ravi_local","fullName":"Ravi Demo","password":"demo-only-789"}' |
   python3 -c 'import sys,json; print(json.load(sys.stdin)["token"])')
 curl -fsS "$base/transfers/deposit" -H "Authorization: Bearer $token" \
   -H 'Idempotency-Key: initial-deposit' -H 'Content-Type: application/json' \
@@ -21,10 +21,11 @@ The first bank response can be PENDING. Poll the transaction by ID. Use the same
 
 | Method and route | Input or result |
 | --- | --- |
-| POST /auth/register or /auth/login | handle and password. Handles start with a lowercase letter and contain 3–32 lowercase letters, digits or underscores. Passwords require at least ten characters and at most 72 UTF-8 bytes. Returns id, handle, mobile and a one-hour bearer token. |
-| GET /wallets/me/balance | total, reserved, available, handle, mobile and currency |
+| POST /auth/register | Required `handle`, `fullName` (1–100 nonblank characters), `password`. Optional `email` up to 255 characters. The server assigns a mobile number. |
+| POST /auth/login | Password with exactly one of `handle` or `mobile`, e.g. `{"mobile":"9000000001","password":"demo-only-789"}`. |
+| GET /wallets/me/balance | total, reserved, available, handle, fullName, mobile and currency |
 | GET /bank-account | Simulated bank balance for the signed-in user |
-| POST /wallets/resolve | `{"mobile":"9000000002"}` returns the matching handle and mobile for confirmation |
+| POST /wallets/resolve | `{"mobile":"9000000002"}` returns fullName (falls back to handle), handle and mobile for confirmation |
 | POST /transfers/p2p | `{"peer":"9000000002","amount":500}` sends ₹5 |
 | POST /money-requests | Same body, asks the peer to pay the caller |
 | GET /money-requests/incoming or /outgoing | Latest 100 requests for that side |
@@ -54,3 +55,7 @@ The internal simulator requires a service token. The wallet sends collection ord
 ### Mobile addressing
 
 Use the recipient's assigned number in place of the example. Send it as a string of ten digits starting with 6–9, without +91 or separators. The authenticated lookup checks the number without moving money. The transfer and request endpoints resolve the number again and also accept the original handle in `peer` for compatibility. Keep the same address and payload on retries. Invalid format returns 400, an unknown wallet returns 404 and targeting yourself returns 409. Bank operations reject a peer.
+
+### Authentication compatibility
+
+Handles start with a lowercase letter and contain 3–32 lowercase letters, digits or underscores. Passwords require at least ten characters and at most 72 UTF-8 bytes. Registration now requires a full name. Both authentication endpoints return the wallet UUID in `id`, plus `handle`, `mobile`, `fullName` and a one-hour bearer `token`. Migrated accounts have a null fullName and can still sign in by handle. Money request lists include nullable `requester_name` and `payer_name`. The database summary view has no public API.

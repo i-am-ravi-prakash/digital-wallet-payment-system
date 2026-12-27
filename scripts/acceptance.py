@@ -1,5 +1,6 @@
 """Exercise the two live applications with fresh synthetic identities and real Kafka."""
 import json
+import os
 import re
 import time
 import uuid
@@ -7,7 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError
 
-BASE = 'http://127.0.0.1:8090/api/v1/'
+BASE = 'http://127.0.0.1:'+str(int(os.getenv('WALLET_PORT','8090')))+'/api/v1/'
 suffix = uuid.uuid4().hex[:10]
 password = uuid.uuid4().hex
 
@@ -28,8 +29,18 @@ def call(path, token='', data=None, key=None, expected=200):
 
 def register(name):
     profile = dict(handle=name+suffix, password=password)
-    created = call('auth/register', data=profile)
+    registration = dict(profile, fullName=name.title()+' Tester', email=name+'@example.com')
+    call('auth/register', data=profile, expected=400)
+    call('auth/register', data=dict(registration,fullName='  '), expected=400)
+    created = call('auth/register', data=registration)
+    call('auth/register', data=registration, expected=409)
+    mobile_login = dict(mobile=created['mobile'],password=password)
+    by_number = call('auth/login', data=mobile_login)
+    call('auth/login', data=dict(mobile_login,password='wrong-password'), expected=401)
+    call('auth/login', data=dict(mobile_login,handle=profile['handle']), expected=400)
     session = call('auth/login', data=profile)
+    assert created['id'] == by_number['id'] == session['id']
+    assert balance(by_number['token'])['fullName'] == registration['fullName'] == session['fullName']
     assert re.fullmatch('[6-9][0-9]{9}', created['mobile'])
     assert created['mobile'] == session['mobile'] == balance(session['token'])['mobile']
     return session['token']
@@ -71,7 +82,7 @@ print('PASS   authentication, deposit, duplicate callback, Kafka receipt and ide
 alice, bruno, carol = [balance(t)['mobile'] for t in (a,b,c)]
 assert len({alice,bruno,carol}) == 3
 call('wallets/resolve', data=dict(mobile=bruno), expected=401)
-assert call('wallets/resolve', a, dict(mobile=bruno)) == dict(handle='bruno'+suffix, mobile=bruno)
+assert call('wallets/resolve', a, dict(mobile=bruno)) == dict(handle='bruno'+suffix, mobile=bruno, fullName='Bruno Tester')
 send = dict(amount=6000, peer=bruno)
 for invalid in ('5000000000','900000000','90000000000','+919000000000'):
     call('transfers/p2p', a, dict(send, peer=invalid), expected=400)
@@ -99,6 +110,7 @@ def ask():
 
 r = ask()
 assert call('money-requests/incoming', b)[0]['id'] in r
+assert call('money-requests/incoming', b)[0]['requester_name'] == 'Alice Tester'
 assert call('money-requests/outgoing', a)[0]['id'] in r
 call(r+'accept', c, {}, expected=403)
 answers = race(lambda i: call(r+'accept', b, {}, expected=[200,409]))
