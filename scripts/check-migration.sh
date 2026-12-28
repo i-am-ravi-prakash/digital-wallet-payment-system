@@ -46,7 +46,26 @@ DO $$ BEGIN
      OR NOT EXISTS (SELECT FROM wallet_summary WHERE reserved_inr=25 AND available_inr=100)
   THEN RAISE EXCEPTION 'PIN migration mismatch'; END IF;
 END $$;
+SQL
+  cat wallet-service/src/main/resources/db/migration/V5__*.sql
+  cat <<'SQL'
+DO $$ DECLARE target uuid; grant_id uuid := gen_random_uuid();
+BEGIN
+  SELECT wallet_id INTO target FROM wallets;
+  INSERT INTO payments(id,owner,amount,kind,state)
+  VALUES(grant_id,target,100000,'SIMULATOR_CREDIT','SUCCESS');
+  IF NOT EXISTS(SELECT FROM journal WHERE payment=grant_id AND debit IS NULL
+                 AND credit=target AND amount=100000)
+     OR NOT EXISTS(SELECT FROM outbox WHERE id=grant_id)
+  THEN RAISE EXCEPTION 'Missing credit posting'; END IF;
+  BEGIN
+    INSERT INTO payments(id,owner,amount,kind,state)
+    VALUES(gen_random_uuid(),target,100000,'SIMULATOR_CREDIT','SUCCESS');
+    RAISE EXCEPTION 'Duplicate credit allowed';
+  EXCEPTION WHEN unique_violation THEN NULL;
+  END;
+END $$;
 ROLLBACK;
 SQL
 } | docker compose exec -T postgres psql -Xq -U wallet -d wallet -v ON_ERROR_STOP=1
-echo "PASS   V3 and V4 migrations, existing balance, hold, payments, mobile sequence and ledger"
+echo "PASS   V3–V5 migrations and one-time credit, existing balance, hold, payments, mobile sequence and ledger"

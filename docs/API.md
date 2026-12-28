@@ -57,3 +57,7 @@ Use the recipient's assigned number in place of the example. Send it as a string
 Both PINs must be different. Common PINs and repeating patterns are rejected. Both authentication endpoints return the wallet UUID in `id`, plus `mobile`, `fullName` and a one-hour bearer `token`. The server generates a private random handle for each new customer. Sending a handle to either endpoint returns 400. Existing customers sign in using their assigned mobile number and MPIN from the migration file.
 
 Transaction responses use the counterparty display name in `peer`. Request lists return `requester_name` and `payer_name`. A missing display name falls back to the mobile number. The database summary view has no public API.
+
+### Simulator credits
+
+History displays an operator-issued `SIMULATOR_CREDIT` as a ₹1,000 credit from simulator clearing. It has no bank operation. Customers cannot initiate it through the API. The database enforces one per wallet. Registration still starts at ₹0.

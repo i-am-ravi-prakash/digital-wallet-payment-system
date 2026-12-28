@@ -99,7 +99,7 @@ class Api {
 
     static final String READ="""
             select p.id,p.kind,p.amount,p.state,p.created,p.request_id,
-                case when p.peer=? or kind='DEPOSIT' then 'CREDIT' else 'DEBIT' end direction,
+                case when p.peer=? or kind in ('DEPOSIT','SIMULATOR_CREDIT') then 'CREDIT' else 'DEBIT' end direction,
                 case when p.peer=? then coalesce(a.full_name,a.mobile_number) else coalesce(b.full_name,b.mobile_number) end peer, i.received as receipt
             from payments p
             join wallets wa on wa.wallet_id=p.owner join users a on a.user_id=wa.user_id

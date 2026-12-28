@@ -364,7 +364,8 @@ async function refresh(){
 }
 function paymentRow(r){
     const credit=r.direction==='CREDIT';
-    const title=r.peer?(credit?'From ':'To ')+r.peer:r.kind==='DEPOSIT'?'Bank deposit':'Bank withdrawal';
+    const title=r.peer?(credit?'From ':'To ')+r.peer:
+      r.kind==='SIMULATOR_CREDIT'?'Simulator credit':r.kind==='DEPOSIT'?'Bank deposit':'Bank withdrawal';
     const row=entry(title,dateTime(r.created)+' IST · '+r.id.slice(0,8)+(r.receipt?' · Receipt delivered':''),r,credit);
     row.title=r.id;
     return row;
