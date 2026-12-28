@@ -20,7 +20,7 @@ $query$, table_schema||'.'||table_name,table_type,
     json_agg(json_build_array(column_name,data_type) ORDER BY ordinal_position)::text,
     (array_agg(column_name ORDER BY ordinal_position))[1],table_schema,table_name)
 FROM information_schema.columns JOIN information_schema.tables USING(table_schema,table_name)
-WHERE table_schema='public' GROUP BY table_schema,table_name,table_type ORDER BY table_name
+WHERE table_schema='public' AND table_name NOT IN ('pin_import','pin_rate','payment_challenges') GROUP BY table_schema,table_name,table_type ORDER BY table_name
 \gexec
 SELECT json_build_object('name','Sequences','kind','METADATA',
     'columns','[["sequence","text"],["last_value","bigint"],["increment_by","bigint"]]'::json,
@@ -42,8 +42,6 @@ def cell(column, value):
     if value is None:
         return '<td><i>NULL</i></td>'
     text = escape(str(value))
-    if column == 'password_hash':
-        return f'<td class="hash"><span>{text}</span></td>'
     return f'<td>{text}</td>'
 
 
@@ -56,12 +54,10 @@ def panel(key, label, table):
         rows.append(f'<tr><td>{i}</td>{values}</tr>')
     if len(rows) != table['count']:
         raise ValueError('Incomplete snapshot')
-    reveal = ('<label><input type="checkbox" id="show"> Reveal password hashes</label>'
-              if key=='wallet-users' else '')
     return f"""
     <section data-key="{key}"><div class="tools"><h2>{label}</h2>
     <input type="search" placeholder="Filter rows by any visible value" aria-label="Filter {label}">
-    <output>{len(rows)} rows</output>{reveal}</div>
+    <output>{len(rows)} rows</output></div>
     <article><table><thead><tr><th>#</th>{head}</tr></thead>
     <tbody>{''.join(rows)}</tbody></table></article></section>"""
 
@@ -130,6 +126,11 @@ def main():
     for db in databases:
         if db['name'] in ('wallet','bank'):
             db['tables'] = query(db['name'],EXPORT)
+            for table in db['tables']:
+                for row in table['rows']:
+                    for key in ('password_hash','mpin_hash','transaction_pin_hash'):
+                        if key in row:
+                            row[key]='[redacted]'
     data = dict(captured=datetime.now().astimezone().isoformat(timespec='seconds'),databases=databases)
     for name,content in [('explorer.html',render(data)),('snapshot.json',json.dumps(data,indent=2))]:
         with NamedTemporaryFile('w',dir=folder,delete=False,encoding='utf-8') as f:

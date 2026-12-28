@@ -13,7 +13,8 @@ import org.springframework.web.server.ResponseStatusException;
 class Transfers {
     static final long MAX = 100_000_000;
     final JdbcTemplate db;
-    Transfers(JdbcTemplate db) { this.db=db; }
+    private final Pins pins;
+    Transfers(JdbcTemplate db,Pins pins) { this.db=db; this.pins=pins; }
 
     static ResponseStatusException conflict(String reason) {
         return new ResponseStatusException(HttpStatus.CONFLICT,reason);
@@ -57,14 +58,31 @@ class Transfers {
         if(active.size()!=(first.equals(second)?1:2)) throw conflict("Wallet unavailable");
     }
 
-    @Transactional
-    public UUID initiate(UUID user,String key,Api.Kind kind,Api.Instruction input) {
+    String fingerprint(Api.Kind kind,Api.Instruction input) {
         boolean peerPayment=kind==Api.Kind.P2P || kind==Api.Kind.REQUEST;
         if(peerPayment != (input.peer()!=null) || (peerPayment && input.fault()!=Api.Fault.NORMAL))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Peer required only for P2P and requests. Faults are bank-only.");
-        return once(user,key,kind+"|"+input.amount()+"|"+input.peer()+"|"+input.fault(),id->{
-            if(peerPayment) {
-                UUID peer=recipient(user,input.peer()).id();
+        return kind+"|"+input.amount()+"|"+input.peer()+"|"+input.fault();
+    }
+
+    String binding(UUID user,String fingerprint,Api.Instruction input) {
+        return fingerprint+"|"+(input.peer()==null?user:recipient(user,input.peer()).id());
+    }
+
+    String requestBinding(UUID payer,UUID id) {
+        var matches=db.queryForList("select requester,amount from requests where id=? and payer=?",id,payer);
+        if(matches.isEmpty()) throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Not authorized for this request");
+        var row=matches.getFirst();
+        return "accept|"+id+"|"+row.get("requester")+"|"+row.get("amount");
+    }
+
+    @Transactional
+    public UUID initiate(UUID user,String key,Api.Kind kind,Api.Instruction input,long version) {
+        String fingerprint=fingerprint(kind,input);
+        return once(user,key,fingerprint,id->{
+            UUID peer=input.peer()==null?null:recipient(user,input.peer()).id();
+            pins.consume(user,version,input.proof(),fingerprint+"|"+(peer==null?user:peer));
+            if(peer!=null) {
                 if(kind==Api.Kind.REQUEST) {
                     requireActive(user,peer);
                     db.update("insert into requests(id,requester,payer,amount) values(?,?,?,?)",id,user,peer,input.amount());
@@ -95,13 +113,14 @@ class Transfers {
     }
 
     @Transactional
-    public UUID decide(UUID user,String key,UUID request,String action) {
+    public UUID decide(UUID user,String key,UUID request,String action,Pins.Proof proof,long version) {
         return once(user,key,action+"|"+request,id->{
             var rows=db.queryForList("select * from requests where id=? for update",request);
             if(rows.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Request missing");
             var r=rows.getFirst();
             if(!user.equals(r.get(action.equals("cancel")?"requester":"payer")))
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Not authorized for this request");
+            if(action.equals("accept")) pins.consume(user,version,proof,requestBinding(user,request));
             String target=switch(action) {
                 case "accept" -> "ACCEPTED";
                 case "reject" -> "REJECTED";

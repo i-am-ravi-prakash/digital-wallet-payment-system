@@ -41,7 +41,7 @@ Join users to wallets by user_id, then match wallet_id to wallet_balance or bank
 Other amounts are in paise. A blank historical name or signup date means it was never collected.</p>
 {{navigation}}
 {{tables}}
-<p>Private local snapshot. Password hashes are hidden visually but included in the file. Keep both exports private.</p>
+<p>Private local snapshot. Credential hashes are redacted. Keep both exports private.</p>
 </main>
 <script>
 const sections=[...document.querySelectorAll('section')];
@@ -61,7 +61,6 @@ function filter(s){
  s.querySelector('output').textContent=count+' / '+rows.length+' rows';
 }
 for(const s of sections)s.querySelector('input').oninput=()=>filter(s);
-document.querySelector('#show').onchange=e=>{document.body.classList.toggle('reveal',e.target.checked);filter(e.target.closest('section'))};
 window.onhashchange=selectTable;
 selectTable();
 </script></html>

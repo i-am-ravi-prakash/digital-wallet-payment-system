@@ -10,10 +10,10 @@ from urllib.error import HTTPError
 
 BASE = 'http://127.0.0.1:'+str(int(os.getenv('WALLET_PORT','8090')))+'/api/v1/'
 suffix = uuid.uuid4().hex[:10]
-password = uuid.uuid4().hex
+mpin, txpin = '073591', '846291'
 
 
-def call(path, token='', data=None, key=None, expected=200):
+def raw(path, token='', data=None, key=None, expected=200):
     headers = {'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json',
                'Idempotency-Key': key or str(uuid.uuid4())}
     req = Request(BASE + path, json.dumps(data).encode() if data is not None else None, headers)
@@ -27,16 +27,32 @@ def call(path, token='', data=None, key=None, expected=200):
     return json.loads(payload) if payload else {}
 
 
+def call(path, token='', data=None, key=None, expected=200):
+    payload = data
+    if data is not None and (path.startswith('transfers/') or path=='money-requests' or path.endswith('/accept')):
+        accept = path.endswith('/accept')
+        review = (path[:-6]+'challenge' if accept else
+                  'authorizations/'+('request' if path=='money-requests' else path.split('/')[1]))
+        codes = [200]+(expected if isinstance(expected,list) else [expected])
+        challenge = raw(review,token,data,expected=codes)
+        if 'id' not in challenge:
+            assert expected!=200
+            return challenge
+        proof = dict(challengeId=challenge['id'],transactionPin=txpin)
+        payload = proof if accept else dict(data,proof=proof)
+    return raw(path,token,payload,key,expected)
+
+
 def register(name):
-    profile = dict(password=password)
+    profile = dict(mpin=mpin,transactionPin=txpin)
     registration = dict(profile, fullName=name.title()+' Tester', email=name+'@example.com')
     call('auth/register', data=profile, expected=400)
     call('auth/register', data=dict(registration,fullName='  '), expected=400)
     created = call('auth/register', data=registration)
     call('auth/register', data=dict(registration,handle='customer_choice'), expected=400)
-    mobile_login = dict(mobile=created['mobile'],password=password)
+    mobile_login = dict(mobile=created['mobile'],mpin=mpin)
     session = call('auth/login', data=mobile_login)
-    call('auth/login', data=dict(mobile_login,password='wrong-password'), expected=401)
+    call('auth/login', data=dict(mobile_login,mpin='948253'), expected=401)
     call('auth/login', data=dict(mobile_login,handle='customer_choice'), expected=400)
     call('auth/login', data=profile, expected=400)
     account = balance(session['token'])
@@ -153,3 +169,47 @@ assert call('transactions/'+delayed['id'], b)['state'] == 'PENDING'
 wait(b, delayed, receipt=True)
 assert balance(b)['reserved'] == 0 and balance(b)['total'] == 16000 and bank(b) == 1001000
 print('PASS   delayed payout holds funds until confirmation')
+
+
+# The challenge is one-use even under concurrent submission with different keys.
+payload = dict(amount=9,peer=bruno)
+proof = dict(challengeId=raw('authorizations/request',a,payload)['id'],transactionPin=txpin)
+raw('money-requests',a,payload,expected=400)
+raw('money-requests',a,dict(payload,amount=10,proof=proof),expected=409)
+raw('money-requests',a,dict(payload,peer=carol,proof=proof),expected=409)
+raw('transfers/p2p',a,dict(payload,proof=proof),expected=409)
+raw('money-requests',c,dict(payload,proof=proof),expected=409)
+results=race(lambda i: raw('money-requests',a,dict(payload,proof=proof),expected=[200,409]))
+assert sum('id' in row for row in results)==1
+print('PASS   authorization binding, replay and concurrent consumption',flush=True)
+
+for weak in ('123456','111111','123123','000000','12345','abc123',txpin):
+    raw('auth/register',data=dict(fullName='Invalid',mpin=weak,transactionPin=txpin),expected=400)
+raw('auth/login',data=dict(mobile=alice,password='legacy-password'),expected=400)
+raw('pins/change',c,dict(type='MPIN',currentPin=mpin,newPin=txpin),expected=400)
+changed='482917'
+raw('pins/change',c,dict(type='MPIN',currentPin=mpin,newPin=changed))
+raw('wallets/me/balance',c,expected=401)
+raw('auth/login',data=dict(mobile=carol,mpin=mpin),expected=401)
+c=raw('auth/login',data=dict(mobile=carol,mpin=changed))['token']
+old=raw('authorizations/request',c,payload)
+raw('pins/change',c,dict(type='TRANSACTION',currentPin=txpin,newPin='385926'))
+c=raw('auth/login',data=dict(mobile=carol,mpin=changed))['token']
+raw('money-requests',c,dict(payload,proof=dict(challengeId=old['id'],transactionPin='385926')),expected=409)
+fresh=raw('authorizations/request',c,payload)
+wrong=dict(payload,proof=dict(challengeId=fresh['id'],transactionPin=txpin))
+with ThreadPoolExecutor(max_workers=5) as pool:
+    errors=list(pool.map(lambda _:raw('money-requests',c,wrong,expected=[403,423]),range(5)))
+assert sum('locked' in e['message'] for e in errors)==1
+raw('money-requests',c,dict(payload,proof=dict(challengeId=fresh['id'],transactionPin='385926')),expected=423)
+raw('auth/login',data=dict(mobile=carol,mpin=changed))
+for i in range(5):
+    raw('auth/login',data=dict(mobile=carol,mpin=mpin),expected=401 if i<4 else 423)
+raw('auth/login',data=dict(mobile=carol,mpin=changed),expected=423)
+print('PASS   distinct PINs, changes, session revocation and independent concurrent lockouts')
+
+# Start this check separately so the database controls the actual deadline.
+expiry=raw('authorizations/request',a,payload)
+time.sleep(61)
+raw('money-requests',a,dict(payload,proof=dict(challengeId=expiry['id'],transactionPin=txpin)),expected=409)
+print('PASS   one-minute authorization expiry')

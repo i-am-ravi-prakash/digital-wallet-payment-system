@@ -34,7 +34,19 @@ BEGIN
   EXCEPTION WHEN check_violation THEN NULL;
   END;
 END $$;
+CREATE TABLE pin_import(wallet_id uuid PRIMARY KEY,mpin_hash text NOT NULL,transaction_pin_hash text NOT NULL);
+INSERT INTO pin_import SELECT wallet_id, repeat('a',60),repeat('b',60) FROM wallets;
+SQL
+  cat wallet-service/src/main/resources/db/migration/V4__*.sql
+  cat <<'SQL'
+DO $$ BEGIN
+  IF (SELECT count(*) FROM wallet_credentials)<>1
+     OR EXISTS (SELECT FROM information_schema.columns WHERE table_schema='migration_test'
+                AND table_name='users' AND column_name='password_hash')
+     OR NOT EXISTS (SELECT FROM wallet_summary WHERE reserved_inr=25 AND available_inr=100)
+  THEN RAISE EXCEPTION 'PIN migration mismatch'; END IF;
+END $$;
 ROLLBACK;
 SQL
 } | docker compose exec -T postgres psql -Xq -U wallet -d wallet -v ON_ERROR_STOP=1
-echo "PASS   V3 migration, existing balance, hold, payments, mobile sequence and ledger"
+echo "PASS   V3 and V4 migrations, existing balance, hold, payments, mobile sequence and ledger"

@@ -6,6 +6,8 @@ import os
 import random
 import secrets
 import subprocess
+import time
+from urllib.error import HTTPError
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.request import Request, urlopen
@@ -65,19 +67,29 @@ def backfill():
     print('Filled missing legacy profile fields:', len(rows), flush=True)
 
 
+def generate_pin():
+    while True:
+        pin=str(100000+secrets.randbelow(900000))
+        if len(set(pin))==6 and pin not in '012345678901234' and pin not in '987654321098765' and pin not in ('123654','159753','147258'):
+            return pin
+
+
 def profiles():
     # Write credentials before sending any requests so an interrupted run can resume.
-    file = PRIVATE / 'seed-logins.csv'
+    file = PRIVATE / 'seed-pins.csv'
     if not file.exists():
         names = list(itertools.product(FIRST,LAST))
         random.Random(1701).shuffle(names)
         with file.open('x',newline='') as f:
             writer = csv.writer(f)
-            writer.writerow(['fullName','email','password'])
+            writer.writerow(['fullName','email','mpin','transactionPin'])
             for i,(first,last) in enumerate(names[:1000],1):
+                mpin, tx = generate_pin(), generate_pin()
+                while tx==mpin:
+                    tx=generate_pin()
                 writer.writerow([first+' '+last,
                                  f'{first.lower()}.{last.lower()}.{i}@example.com',
-                                 'Demo_'+secrets.token_urlsafe(16)])
+                                 mpin,tx])
     with file.open() as f:
         result = list(csv.DictReader(f))
     if len({r['email'] for r in result}) != 1000 or len(result)!=1000:
@@ -87,10 +99,17 @@ def profiles():
 
 def register(profile):
     req = Request('http://127.0.0.1:8090/api/v1/auth/register',
-                  json.dumps({k: profile[k] for k in ('email','password','fullName')}).encode(), {'Content-Type':'application/json'})
-    with urlopen(req,timeout=30) as response:
-        if json.load(response)['fullName'] != profile['fullName']:
-            raise ValueError('Unexpected name')
+                  json.dumps({k: profile[k] for k in ('email','mpin','transactionPin','fullName')}).encode(), {'Content-Type':'application/json'})
+    for attempt in range(3):
+        try:
+            with urlopen(req,timeout=30) as response:
+                if json.load(response)['fullName'] != profile['fullName']:
+                    raise ValueError('Unexpected name')
+            return
+        except HTTPError as e:
+            if e.code != 429 or attempt==2:
+                raise
+            time.sleep(61)
 
 
 def provision():
@@ -122,19 +141,23 @@ def seeded_mobiles():
 
 def export_logins(people):
     mobiles = seeded_mobiles()
-    with (PRIVATE/'mobile-logins.csv').open('w',newline='') as f:
+    with (PRIVATE/'mobile-pins.csv').open('w',newline='') as f:
         writer = csv.writer(f)
-        writer.writerow(['fullName','mobile','password'])
+        writer.writerow(['fullName','mobile','mpin','transactionPin'])
         for p in people:
-            writer.writerow([p['fullName'],mobiles[p['email']],p['password']])
+            writer.writerow([p['fullName'],mobiles[p['email']],p['mpin'],p['transactionPin']])
 
 
 def main():
     os.umask(0o077)
     PRIVATE.mkdir(exist_ok=True)
     existing = seeded_mobiles()
-    if existing and not (PRIVATE / 'seed-logins.csv').exists():
-        raise ValueError('Restore the matching .local/seed-logins.csv before resuming')
+    if existing and not (PRIVATE/'seed-pins.csv').exists():
+        if (PRIVATE/'pin-upgrade'/'wallet-pins.csv').exists() and len(existing)>=1000:
+            print('Already migrated. Use .local/pin-upgrade/wallet-pins.csv')
+            provision()
+            return
+        raise ValueError('Restore the matching .local/seed-pins.csv before resuming')
     sql('bank','SELECT account_number FROM accounts LIMIT 0')
     people = profiles()
     backfill()

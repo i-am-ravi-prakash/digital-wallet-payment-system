@@ -4,7 +4,8 @@ const money = n => new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR
 const dateTime = value => new Date(value).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Kolkata'});
 const form = el('move');
 const names = {p2p:'Send money',request:'Request money',deposit:'Add from bank',withdrawal:'Withdraw to bank'};
-let accounts = JSON.parse(sessionStorage.getItem('accounts') || '[]');
+let accounts = JSON.parse(sessionStorage.getItem('pinAccounts') || '[]');
+sessionStorage.removeItem('accounts');
 let user = accounts[0], mode='p2p', busy=false, timeout, cursor, pages=1, revision=0;
 el('date').value = new Date(Date.now()+19800000).toISOString().slice(0,10);
 
@@ -60,7 +61,7 @@ async function api(path,data,identity=user,key=crypto.randomUUID()){
   const result=await fetch('/api/v1/'+path,{headers,method:data?'POST':'GET',body:data?JSON.stringify(data):undefined});
   const json=await result.json();
   if(result.status===401 && identity && !path.startsWith('auth/')){
-    sessionStorage.removeItem('accounts');
+    sessionStorage.removeItem('pinAccounts');
     location.reload();
     throw new Error('Sign in again');
   }
@@ -71,12 +72,12 @@ async function api(path,data,identity=user,key=crypto.randomUUID()){
 async function run(task){
   if(busy) return;
   busy=true;
-  document.querySelectorAll('button,select,input').forEach(b=>b.disabled=true);
+  document.querySelectorAll('main button,nav button,select,input').forEach(b=>b.disabled=true);
   try { await task(); }
-  catch(e){ notify(e.message,true); }
+  catch(e){ if(e!==cancelled) notify(e.message,true); }
   finally{
     busy=false;
-    document.querySelectorAll('button,select,input').forEach(b=>b.disabled=false);
+    document.querySelectorAll('main button,nav button,select,input').forEach(b=>b.disabled=false);
     form.elements.peer.disabled=el('peerLabel').hidden;
   }
 }
@@ -109,7 +110,7 @@ async function enter(){
   el('welcome').hidden=!!user;
   el('desk').hidden=el('dock').hidden=!user;
   if(!user) return;
-  sessionStorage.setItem('accounts',JSON.stringify(accounts));
+  sessionStorage.setItem('pinAccounts',JSON.stringify(accounts));
   el('switchLabel').hidden=accounts.length<2;
   el('identity').replaceChildren(...accounts.map(person=>
     new Option(person.fullName || person.mobile,person.id,false,person===user)));
@@ -127,44 +128,116 @@ async function enter(){
 
 let registering=false;
 const fields=el('login').elements;
-el('reveal').onclick=()=>{
-  const visible=fields.password.type==='text';
-  fields.password.type=visible?'password':'text';
-  el('reveal').setAttribute('aria-label',visible?'Show password':'Hide password');
-};
+// Only the six masked positions are rendered. No PIN enters browser storage.
+const cancelled=Symbol('cancelled');
+function askPin(title,details,action='Continue',expires=null){
+  return new Promise((resolve,reject)=>{
+    const pad=el('pinPad'), submit=el('pinSubmit');
+    let value='', interval;
+    el('pinTitle').textContent=title;
+    el('pinDetails').textContent=details;
+    el('pinTimer').textContent='';
+    el('message').hidden=true;
+    submit.textContent=action;
+    pad.hidden=false;
+    pad.scrollTop=0;
+    el('pinClose').focus();
+    function paint(){
+      el('pinDots').textContent='●'.repeat(value.length)+'○'.repeat(6-value.length);
+      el('pinDots').setAttribute('aria-label',value.length+' of 6 digits entered');
+      submit.disabled=value.length!==6;
+    }
+    function close(){
+      clearInterval(interval);
+      document.removeEventListener('keydown',onKey);
+      pad.hidden=true;
+      pad.onclick=null;
+      value='';
+      paint();
+    }
+    function press(key){
+      if(key==='Escape'){close();reject(cancelled);return;}
+      if(key==='Enter' && value.length===6){resolve(value);close();return;}
+      if(key==='Backspace') value=value.slice(0,-1);
+      if(/^[0-9]$/.test(key) && value.length<6) value+=key;
+      paint();
+    }
+    function onKey(e){
+      if(/^[0-9]$/.test(e.key) || ['Backspace','Escape','Enter'].includes(e.key)){
+        e.preventDefault();
+        if(!e.repeat) press(e.key);
+      }
+    }
+    function tickExpiry(){
+      const seconds=Math.ceil((Date.parse(expires)-Date.now())/1000);
+      if(seconds<=0){
+        close();
+        reject(new Error('Approval expired. Review the payment again.'));
+      } else el('pinTimer').textContent=seconds+'s left to approve';
+    }
+    pad.onclick=e=>{const key=e.target.closest('button')?.dataset.key;if(key) press(key);};
+    document.addEventListener('keydown',onKey);
+    paint();
+    if(expires){interval=setInterval(tickExpiry,500);tickExpiry();}
+  });
+}
+
+async function newPin(label){
+  const pin=await askPin('Set '+label,'Use six digits. Avoid common and repeating patterns.');
+  if(pin!==await askPin('Confirm '+label,'Enter the same six digits again.','Confirm'))
+    throw new Error('PINs didn’t match. Please try again.');
+  return pin;
+}
+for(const button of document.querySelectorAll('[data-change]')){
+  button.onclick=()=>run(async()=>{
+    const type=button.dataset.change;
+    const label=type==='MPIN'?'MPIN':'transaction PIN';
+    const currentPin=await askPin('Current '+label,'Verify your existing PIN before changing it.');
+    const replacement=await newPin(label);
+    await api('pins/change',{type,currentPin,newPin:replacement});
+    sessionStorage.clear();
+    user=null;
+    accounts=[];
+    await enter();
+    fields.mobile.value='';
+    notify('PIN changed. Sign in with your MPIN.');
+  });
+}
 el('toggleAuth').onclick=()=>{
   registering=!registering;
   el('signup').hidden=!registering;
   el('loginLabel').hidden=registering;
   fields.fullName.required=registering;
   fields.mobile.required=!registering;
-  fields.password.type='password';
-  el('reveal').setAttribute('aria-label','Show password');
-  fields.password.autocomplete=registering?'new-password':'current-password';
-  fields.password.placeholder=registering?'At least 10 characters':'Enter password';
   el('authTitle').textContent=registering?'Create a wallet':'Welcome back';
-  el('authHint').textContent=registering?'We’ll assign your simulated mobile number.':'Sign in to your wallet.';
-  el('submitAuth').textContent=registering?'Create wallet':'Sign in';
+  el('authHint').textContent=registering?'We’ll assign your simulated mobile number.':'Use your mobile number and six-digit MPIN.';
+  el('submitAuth').textContent=registering?'Set up PINs':'Continue to MPIN';
   el('toggleAuth').textContent=registering?'Back to sign in':'Create a wallet';
   fields.email.value='';
   fields.mobile.value='';
-  fields.password.value='';
   el('scroll').scrollTop=0;
 };
 el('login').onsubmit=e=>{
   e.preventDefault();
-  const input={password:fields.password.value};
+  const input={};
   if(registering){
     input.fullName=fields.fullName.value.trim();
     if(!input.fullName) return notify('Enter a name.',true);
     if(fields.email.value) input.email=fields.email.value;
   } else input.mobile=fields.mobile.value;
   run(async()=>{
+    if(registering){
+      input.mpin=await newPin('MPIN');
+      input.transactionPin=await newPin('transaction PIN');
+      if(input.mpin===input.transactionPin) throw new Error('Choose two different PINs.');
+    } else input.mpin=await askPin('Enter MPIN','Sign in to +91 '+input.mobile,'Sign in');
     user=await api(registering?'auth/register':'auth/login',input);
     accounts=[user];
     e.target.reset();
+    const created=registering;
+    if(created) el('toggleAuth').onclick();
     await enter();
-    if(registering) notify('Save '+user.mobile+' for your next sign-in.');
+    if(created) notify('Save '+user.mobile+' for your next sign-in.');
   });
 };
 el('logout').onclick=()=>{sessionStorage.clear();location.reload();};
@@ -176,13 +249,14 @@ el('identity').onchange=e=>run(async()=>{
 for(const button of el('tabs').children) button.onclick=()=>configure(button.dataset.mode);
 
 // Keep a retry key for an ambiguous network failure, even across a page reload.
-async function command(path,payload){
+async function command(path,payload,proof){
   const slot='pending:'+user.id;
   const fingerprint=JSON.stringify([path,payload]);
   const last=JSON.parse(sessionStorage.getItem(slot)||'null');
   const key=last?.fingerprint===fingerprint?last.key:crypto.randomUUID();
   sessionStorage.setItem(slot,JSON.stringify({fingerprint,key}));
-  const result=await api(path,payload,user,key);
+  const body=proof ? (path.endsWith('/accept')?proof:{...payload,proof}) : payload;
+  const result=await api(path,body,user,key);
   sessionStorage.removeItem(slot);
   return result;
 }
@@ -208,7 +282,11 @@ el('edit').onclick=()=>go('transfer');
 el('confirm').onclick=()=>run(async()=>{
     if(!pending) return;
     const body=pending;
-    const result=await command(mode==='request'?'money-requests':'transfers/'+mode,body);
+    const challenge=await api('authorizations/'+mode,body);
+    const details=[names[mode],money(body.amount),el('recipient').textContent,el('destination').textContent].join(' · ');
+    const transactionPin=await askPin('Transaction PIN',details,'Approve',challenge.expires);
+    const result=await command(mode==='request'?'money-requests':'transfers/'+mode,body,
+                               {challengeId:challenge.id,transactionPin});
     if(mode==='request') el('side').value='outgoing';
     form.elements.amount.value='';
     go(mode==='request'?'inbox':'home');
@@ -240,7 +318,15 @@ function drawRequests(items,side){
       for(const action of incoming?['accept','reject']:['cancel']){
         const b=node('button',action==='accept'?'Pay now':action==='reject'?'Reject':'Cancel',action==='accept'?'':'plain');
         b.onclick=()=>run(async()=>{
-          await command('money-requests/'+r.id+'/'+action,{});
+          const path='money-requests/'+r.id+'/';
+          let proof;
+          if(action==='accept'){
+            const challenge=await api(path+'challenge',{});
+            const transactionPin=await askPin('Transaction PIN','Pay '+money(r.amount)+' to '+name,
+                                              'Approve payment',challenge.expires);
+            proof={challengeId:challenge.id,transactionPin};
+          }
+          await command(path+action,{},proof);
           await refresh();
         });
         actions.append(b);

@@ -20,15 +20,14 @@
 <div class="scene"><div class="brand"><i>₹</i>Rupee</div><span>SIMULATOR</span></div>
 <form id="login">
 <h1 id="authTitle">Welcome back</h1>
-<p id="authHint">Sign in to your wallet.</p>
+<p id="authHint">Use your mobile number and six-digit MPIN.</p>
 <label id="loginLabel">Mobile number
 <span class="number"><b>+91</b><input name="mobile" type="tel" inputmode="numeric" pattern="[6-9][0-9]{9}" maxlength="10" placeholder="10-digit mobile number" autocomplete="tel-national" required></span></label>
 <div id="signup" hidden>
 <label>Full name<input name="fullName" maxlength="100" autocomplete="off" placeholder="Your name"></label>
 <label>Email (optional)<input name="email" type="email" maxlength="255" autocomplete="off" placeholder="name@example.com"></label>
 </div>
-<label>Password<span class="password"><input name="password" type="password" required minlength="10" maxlength="72" autocomplete="current-password" placeholder="Enter password"><button type="button" id="reveal" aria-label="Show password" data-icon="eye"></button></span></label>
-<button id="submitAuth" class="primary">Sign in</button>
+<button id="submitAuth" class="primary">Continue to MPIN</button>
 <button type="button" id="toggleAuth" class="link">Create a wallet</button>
 <small>Simulated money only</small>
 </form>
@@ -83,7 +82,12 @@
 <p>On hold <b id="hold">—</b></p>
 <p>Simulated bank <b id="bank">—</b></p>
 <p>Account number <b id="accountNumber">—</b></p>
-</div><button class="soft" id="logout">Sign out</button>
+</div>
+<div class="security">
+<button data-change="MPIN">Change MPIN <span>›</span></button>
+<button data-change="TRANSACTION">Change transaction PIN <span>›</span></button>
+</div>
+<button class="soft" id="logout">Sign out</button>
 <small>Rupee simulator · No real funds</small>
 </section>
 </section>
@@ -94,6 +98,19 @@
 <button data-go="activity" data-icon="activity">Activity</button>
 <button data-go="account" data-icon="person">Account</button>
 </nav>
+<section id="pinPad" role="dialog" aria-modal="true" aria-labelledby="pinTitle" hidden>
+<button id="pinClose" data-key="Escape" class="circle" aria-label="Cancel">×</button>
+<div class="pinMark">₹</div>
+<h2 id="pinTitle"></h2><p id="pinDetails"></p>
+<div id="pinDots" role="status"></div><small id="pinTimer"></small>
+<div class="keys">
+<button data-key="1">1</button><button data-key="2">2</button><button data-key="3">3</button>
+<button data-key="4">4</button><button data-key="5">5</button><button data-key="6">6</button>
+<button data-key="7">7</button><button data-key="8">8</button><button data-key="9">9</button>
+<span></span><button data-key="0">0</button><button data-key="Backspace" aria-label="Delete last digit">⌫</button>
+</div>
+<button class="primary" id="pinSubmit" data-key="Enter">Continue</button>
+</section>
 <aside id="message" role="status" hidden></aside>
 <div class="chin" aria-hidden="true"></div>
 </div></div>

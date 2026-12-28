@@ -47,6 +47,7 @@ services:
     environment:
       DB_PASSWORD: ${WALLET_DB_PASSWORD}
       SERVICE_TOKEN: ${SERVICE_TOKEN}
+      PIN_PEPPER: ${PIN_PEPPER:?run scripts/setup.sh}
       JWT_SECRET: ${JWT_SECRET}
     depends_on:
       postgres: {condition: service_healthy}

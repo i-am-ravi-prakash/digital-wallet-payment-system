@@ -19,13 +19,14 @@ class Api {
     static final String MOBILE="[6-9][0-9]{9}";
     record MobileLookup(@NotNull @Pattern(regexp=MOBILE) String mobile) {}
     record Instruction(@Min(1) @Max(Transfers.MAX) long amount,
-                       @Pattern(regexp=MOBILE) String peer, Fault fault) {
+                       @Pattern(regexp=MOBILE) String peer, Fault fault, Pins.Proof proof) {
         Instruction { if(fault==null) fault=Fault.NORMAL; }
     }
     private final Transfers transfers;
     private final JdbcTemplate db;
 
-    Api(Transfers transfers,JdbcTemplate db) { this.transfers=transfers; this.db=db; }
+    private final Pins pins;
+    Api(Transfers transfers,JdbcTemplate db,Pins pins) { this.pins=pins; this.transfers=transfers; this.db=db; }
 
     @GetMapping("/wallets/me/balance")
     Map<String,Object> balance(@RequestAttribute UUID user) {
@@ -43,23 +44,43 @@ class Api {
         return Map.of("mobile",input.mobile(),"fullName",recipient.name());
     }
 
+    @PostMapping("/authorizations/{type:p2p|deposit|withdrawal|request}")
+    Object challenge(@RequestAttribute UUID user,@RequestAttribute long version,
+                     @PathVariable String type,@RequestBody @Valid Instruction input) {
+        pins.throttle("review:"+user,60);
+        Kind kind=Kind.valueOf(type.toUpperCase(Locale.ROOT));
+        String fingerprint=transfers.fingerprint(kind,input);
+        return pins.issue(user,version,transfers.binding(user,fingerprint,input));
+    }
+
+    @PostMapping("/money-requests/{id}/challenge")
+    Object acceptChallenge(@RequestAttribute UUID user,@RequestAttribute long version,@PathVariable UUID id) {
+        pins.throttle("review:"+user,60);
+        return pins.issue(user,version,transfers.requestBinding(user,id));
+    }
+
     @PostMapping("/transfers/{type:p2p|deposit|withdrawal}")
-    Object transfer(@RequestAttribute UUID user,@RequestHeader("Idempotency-Key") String key,
+    Object transfer(@RequestAttribute UUID user,@RequestAttribute long version,
+                    @RequestHeader("Idempotency-Key") String key,
                     @PathVariable String type,@RequestBody @Valid Instruction input) {
-        var id=transfers.initiate(user,key,Kind.valueOf(type.toUpperCase(Locale.ROOT)),input);
+        pins.check(user,version,input.proof());
+        var id=transfers.initiate(user,key,Kind.valueOf(type.toUpperCase(Locale.ROOT)),input,version);
         return detail(user,id);
     }
 
     @PostMapping("/money-requests")
-    Object request(@RequestAttribute UUID user,@RequestHeader("Idempotency-Key") String key,
-                   @RequestBody @Valid Instruction input) {
-        return Map.of("id",transfers.initiate(user,key,Kind.REQUEST,input));
+    Object request(@RequestAttribute UUID user,@RequestAttribute long version,
+                   @RequestHeader("Idempotency-Key") String key,@RequestBody @Valid Instruction input) {
+        pins.check(user,version,input.proof());
+        return Map.of("id",transfers.initiate(user,key,Kind.REQUEST,input,version));
     }
 
     @PostMapping("/money-requests/{id}/{action:accept|reject|cancel}")
-    Object decide(@RequestAttribute UUID user,@RequestHeader("Idempotency-Key") String key,
-                  @PathVariable UUID id,@PathVariable String action) {
-        UUID result=transfers.decide(user,key,id,action);
+    Object decide(@RequestAttribute UUID user,@RequestAttribute long version,
+                  @RequestHeader("Idempotency-Key") String key,@PathVariable UUID id,@PathVariable String action,
+                  @RequestBody(required=false) Pins.Proof proof) {
+        if(action.equals("accept")) pins.check(user,version,proof);
+        UUID result=transfers.decide(user,key,id,action,proof,version);
         return action.equals("accept") ? detail(user,result) : Map.of("id",id);
     }
 

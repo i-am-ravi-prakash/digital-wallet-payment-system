@@ -6,15 +6,17 @@
 erDiagram
     users ||--|| wallets : owns
     wallets ||--|| wallet_balance : tracks
+    wallets ||--|| wallet_credentials : authenticates
+    wallets ||--o{ payment_challenges : reviews
     wallets ||--o{ payments : initiates
     wallets ||--o{ journal : posts
 ```
 
-Registration commits the user, INR wallet and zero balance atomically. A unique foreign key on wallets.user_id limits each customer to one wallet. The balance primary key is also a foreign key to wallets.wallet_id. The ledger check detects missing rows. PostgreSQL computes available_balance from total_balance minus reserved_balance and checks that holds cannot exceed funds. Only users stores mobile numbers and credentials.
+Registration commits the user, INR wallet and zero balance atomically. A unique foreign key on wallets.user_id limits each customer to one wallet. The balance primary key is also a foreign key to wallets.wallet_id. The ledger check detects missing rows. PostgreSQL computes available_balance from total_balance minus reserved_balance and checks that holds cannot exceed funds. The users table stores mobile numbers. V4 adds wallet_credentials with separate salted hashes and independent attempt counters. See [PIN approval and upgrade](PINS.md).
 
 V3 renames the existing wallet key in place. Every original wallet gets a new customer UUID. Tokens, bank accounts, payments, requests, command keys and journal entries continue referencing the original wallet UUID. Migration copies credentials and balances and checks them before removing the old columns. The existing sequence moves to users.mobile_number. Unknown historical profile fields stay null. The wallet_summary view joins the three records and converts paise to rupees.
 
-Before upgrading a populated installation, stop writers and take private pg_dump backups of wallet and bank. Run the new wallet service against the existing volume. Flyway runs V3 transactionally. Run `./scripts/check-ledger.sh` afterwards. The previous binary needs the old schema. For rollback, stop writers and restore a matching backup to an isolated instance before switching back. The migration regression test runs V1 through V3 inside a temporary test schema and rolls back.
+Before upgrading a populated installation, stop writers and take private pg_dump backups of wallet and bank. Follow the [PIN upgrade instructions](PINS.md) before starting V4 with existing customers. Flyway runs each PostgreSQL migration transactionally. Run `./scripts/check-ledger.sh` afterwards. The previous binary needs the old schema. For rollback, stop writers and restore a matching backup to an isolated instance before switching back. The migration regression test runs V1 through V4 inside a temporary test schema and rolls back.
 
 ## Internal transfers
 

@@ -4,34 +4,30 @@ Base URL is `http://127.0.0.1:8090/api/v1`. Requests with bodies use JSON. Use a
 
 ## Quick API session
 
-Run in Bash or zsh. Each registration generates a mobile number. To sign in again, send that number and the password to /auth/login.
+The [acceptance script](../scripts/acceptance.py) exercises the complete flow with test identities. Use six-digit strings, including any leading zeros. Keep PINs out of URLs, logs and shell history.
 
-```bash
-base=http://127.0.0.1:8090/api/v1
-token=$(curl -fsS "$base/auth/register" -H 'Content-Type: application/json' \
-  -d '{"fullName":"Ravi Demo","password":"demo-only-789"}' |
-  python3 -c 'import sys,json; print(json.load(sys.stdin)["token"])')
-curl -fsS "$base/transfers/deposit" -H "Authorization: Bearer $token" \
-  -H 'Idempotency-Key: initial-deposit' -H 'Content-Type: application/json' \
-  -d '{"amount":50000,"fault":"NORMAL"}'
-curl -fsS "$base/transactions?period=monthly" -H "Authorization: Bearer $token"
-```
+1. Register with `fullName`, optional `email`, `mpin` and `transactionPin`. Save the assigned mobile number. Sign in again with `mobile` and `mpin`.
+2. To add ₹500, POST `{"amount":50000}` to `/authorizations/deposit` with your bearer token. This returns an `id` and `expires` timestamp.
+3. Within 60 seconds POST the same instruction to `/transfers/deposit` with a unique Idempotency-Key header and an additional `proof` object containing `challengeId` and `transactionPin`. The PIN belongs to the signed-in wallet.
+4. For withdrawal, P2P and money requests, use `/authorizations/withdrawal`, `/authorizations/p2p` or `/authorizations/request` and the same approval structure. Include the peer mobile number in both review and final instructions where applicable.
+5. For acceptance, POST `{}` to `/money-requests/{id}/challenge` and submit the proof directly as the body of `/money-requests/{id}/accept`. The request supplies the recipient and amount.
 
 The first bank response can be PENDING. Poll the transaction by ID. Use the same key and payload to retry a command, including after a lost response. Reusing a key with a different operation or inputs yields 409. New commands need new keys containing 1–100 letters, digits, hyphens or underscores.
 
 | Method and route | Input or result |
 | --- | --- |
-| POST /auth/register | Required `fullName` (1–100 nonblank characters), `password`. Optional `email` up to 255 characters. The server assigns a mobile number. |
-| POST /auth/login | Password and assigned `mobile`, e.g. `{"mobile":"9000000001","password":"demo-only-789"}`. |
+| POST /auth/register | Required `fullName` (1–100 nonblank characters), `mpin`, `transactionPin`. Optional `email` up to 255 characters. The server assigns a mobile number. |
+| POST /auth/login | Assigned `mobile` and `mpin`. |
+| POST /pins/change | `type` (MPIN or TRANSACTION), `currentPin`, `newPin`. Reauthenticate after success. |
 | GET /wallets/me/balance | total, reserved, available, fullName, email (optional), mobile and currency |
 | GET /bank-account | Signed-in wallet only. Returns `owner` (wallet UUID), `balance` in paise and `account_number` as a unique 15-digit string. |
 | POST /wallets/resolve | `{"mobile":"9000000002"}` returns fullName (falls back to the mobile number) and mobile for confirmation |
-| POST /transfers/p2p | `{"peer":"9000000002","amount":500}` sends ₹5 |
+| POST /transfers/p2p | Peer mobile, amount and proof |
 | POST /money-requests | Same body, asks the peer to pay the caller |
 | GET /money-requests/incoming or /outgoing | Latest 100 requests for that side |
-| POST /money-requests/{id}/accept or /reject | Payer only. Send `{}`. Acceptance returns the payment. |
+| POST /money-requests/{id}/accept or /reject | Payer only. Send proof for acceptance, `{}` for rejection. |
 | POST /money-requests/{id}/cancel | Requester only. Send `{}`. |
-| POST /transfers/deposit or /withdrawal | Amount and optional fault. Returns payment ID and current status |
+| POST /transfers/deposit or /withdrawal | Amount, proof and optional fault. Returns payment ID and current status |
 | GET /transactions/{id} | Accessible only to the participants |
 | GET /transactions | period, date, limit, before. Includes PENDING and FAILED attempts. |
 
@@ -58,6 +54,6 @@ Use the recipient's assigned number in place of the example. Send it as a string
 
 ### Mobile sign-in
 
-Passwords require at least ten characters and at most 72 UTF-8 bytes. Both authentication endpoints return the wallet UUID in `id`, plus `mobile`, `fullName` and a one-hour bearer `token`. The server generates a private random handle for each new customer. Sending a handle to either endpoint returns 400. Existing customers sign in using their assigned mobile number and unchanged password.
+Both PINs must be different. Common PINs and repeating patterns are rejected. Both authentication endpoints return the wallet UUID in `id`, plus `mobile`, `fullName` and a one-hour bearer `token`. The server generates a private random handle for each new customer. Sending a handle to either endpoint returns 400. Existing customers sign in using their assigned mobile number and MPIN from the migration file.
 
 Transaction responses use the counterparty display name in `peer`. Request lists return `requester_name` and `payer_name`. A missing display name falls back to the mobile number. The database summary view has no public API.

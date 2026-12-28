@@ -94,3 +94,17 @@ nav .active svg{background:#c8f5dc;border-radius:18px;box-shadow:0 0 0 4px #c8f5
  .status{height:env(safe-area-inset-top,0px);overflow:hidden}
  .screen{padding-bottom:env(safe-area-inset-bottom)}
 }
+.security button{width:100%;justify-content:space-between;padding:11px 0;color:var(--green);border-top:1px solid var(--line)}
+.security{margin-bottom:16px}
+.security span{font-size:22px}
+#pinPad{position:absolute;inset:50px 0 23px;background:white;text-align:center;overflow:auto;padding:12px 8% 18px;scrollbar-width:none}
+#pinClose{position:absolute;right:7%;font-size:24px}
+.pinMark{margin:0 auto 18px;display:grid;place-items:center;background:#084b41;color:#d4fbac;border-radius:15px;width:44px;height:44px;font-size:26px;font-weight:700}
+#pinDetails{margin:8px 0;min-height:40px}
+#pinDots{color:var(--green);font-size:25px;letter-spacing:10px;padding-left:10px}
+#pinTimer{min-height:18px}
+.keys{display:grid;grid-template-columns:repeat(3,1fr);gap:10px 14px;margin:18px auto 0}
+.keys button{background:#f0f6f3;border-radius:20px;height:clamp(42px,8cqh,65px);font-size:24px;font-variant-numeric:tabular-nums}
+.keys button:active{background:#bfead9}
+#pinSubmit:disabled{opacity:.45;cursor:default}
+@media(max-width:480px){#pinPad{inset:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}}
