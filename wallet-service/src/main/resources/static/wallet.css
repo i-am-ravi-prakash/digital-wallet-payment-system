@@ -89,10 +89,10 @@ nav .active svg{background:#c8f5dc;border-radius:18px;box-shadow:0 0 0 4px #c8f5
  .primary,.soft,.link{min-height:43px}#login small{margin-top:7px}
 }
 @media(max-width:480px){
- .phone{width:100%;height:100dvh;padding:0;border-radius:0;box-shadow:none}
- .screen{border-radius:0}.phone:before,.phone:after,.camera,.chin{display:none}
- .status{height:env(safe-area-inset-top,0px);overflow:hidden}
- .screen{padding-bottom:env(safe-area-inset-bottom)}
+ body:not(.paired) .phone{width:100%;height:100dvh;padding:0;border-radius:0;box-shadow:none}
+ body:not(.paired) .screen{border-radius:0}body:not(.paired) .phone:before,body:not(.paired) .phone:after,body:not(.paired) .camera,body:not(.paired) .chin{display:none}
+ body:not(.paired) .status{height:env(safe-area-inset-top,0px);overflow:hidden}
+ body:not(.paired) .screen{padding-bottom:env(safe-area-inset-bottom)}
 }
 .security button{width:100%;justify-content:space-between;padding:11px 0;color:var(--green);border-top:1px solid var(--line)}
 .security{margin-bottom:16px}
@@ -107,4 +107,5 @@ nav .active svg{background:#c8f5dc;border-radius:18px;box-shadow:0 0 0 4px #c8f5
 .keys button{background:#f0f6f3;border-radius:20px;height:clamp(42px,8cqh,65px);font-size:24px;font-variant-numeric:tabular-nums}
 .keys button:active{background:#bfead9}
 #pinSubmit:disabled{opacity:.45;cursor:default}
-@media(max-width:480px){#pinPad{inset:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}}
+@media(max-width:480px){body:not(.paired) #pinPad{inset:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}}
+body.paired{background:transparent;overflow:hidden}

@@ -4,8 +4,16 @@ const money = n => new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR
 const dateTime = value => new Date(value).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Kolkata'});
 const form = el('move');
 const names = {p2p:'Send money',request:'Request money',deposit:'Add from bank',withdrawal:'Withdraw to bank'};
-let accounts = JSON.parse(sessionStorage.getItem('pinAccounts') || '[]');
-sessionStorage.removeItem('accounts');
+// Same-origin frames share tab storage. Scope login and retry state to each phone.
+const phone=new URLSearchParams(location.search).get('phone');
+const prefix=['left','right'].includes(phone)?phone+':':'';
+if(prefix) document.body.classList.add('paired');
+const sessionKey=prefix+'pinAccounts';
+function signOut(){
+  sessionStorage.removeItem(sessionKey);
+  if(user) sessionStorage.removeItem(prefix+'pending:'+user.id);
+}
+let accounts=JSON.parse(sessionStorage.getItem(sessionKey) || '[]');
 let user = accounts[0], mode='p2p', busy=false, timeout, cursor, pages=1, revision=0;
 el('date').value = new Date(Date.now()+19800000).toISOString().slice(0,10);
 
@@ -61,7 +69,7 @@ async function api(path,data,identity=user,key=crypto.randomUUID()){
   const result=await fetch('/api/v1/'+path,{headers,method:data?'POST':'GET',body:data?JSON.stringify(data):undefined});
   const json=await result.json();
   if(result.status===401 && identity && !path.startsWith('auth/')){
-    sessionStorage.removeItem('pinAccounts');
+    signOut();
     location.reload();
     throw new Error('Sign in again');
   }
@@ -110,7 +118,7 @@ async function enter(){
   el('welcome').hidden=!!user;
   el('desk').hidden=el('dock').hidden=!user;
   if(!user) return;
-  sessionStorage.setItem('pinAccounts',JSON.stringify(accounts));
+  sessionStorage.setItem(sessionKey,JSON.stringify(accounts));
   el('switchLabel').hidden=accounts.length<2;
   el('identity').replaceChildren(...accounts.map(person=>
     new Option(person.fullName || person.mobile,person.id,false,person===user)));
@@ -195,7 +203,7 @@ for(const button of document.querySelectorAll('[data-change]')){
     const currentPin=await askPin('Current '+label,'Verify your existing PIN before changing it.');
     const replacement=await newPin(label);
     await api('pins/change',{type,currentPin,newPin:replacement});
-    sessionStorage.clear();
+    signOut();
     user=null;
     accounts=[];
     await enter();
@@ -240,7 +248,7 @@ el('login').onsubmit=e=>{
     if(created) notify('Save '+user.mobile+' for your next sign-in.');
   });
 };
-el('logout').onclick=()=>{sessionStorage.clear();location.reload();};
+el('logout').onclick=()=>{signOut();location.reload();};
 el('identity').onchange=e=>run(async()=>{
   user=accounts.find(person=>person.id===e.target.value);
   accounts=[user,...accounts.filter(x=>x!==user)];
@@ -250,7 +258,7 @@ for(const button of el('tabs').children) button.onclick=()=>configure(button.dat
 
 // Keep a retry key for an ambiguous network failure, even across a page reload.
 async function command(path,payload,proof){
-  const slot='pending:'+user.id;
+  const slot=prefix+'pending:'+user.id;
   const fingerprint=JSON.stringify([path,payload]);
   const last=JSON.parse(sessionStorage.getItem(slot)||'null');
   const key=last?.fingerprint===fingerprint?last.key:crypto.randomUUID();

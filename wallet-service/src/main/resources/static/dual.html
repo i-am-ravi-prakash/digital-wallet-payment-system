@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rupee · Two wallet simulators</title>
+<style>
+body{margin:0;background:radial-gradient(ellipse at 42% 10%,#f4f9f6,transparent 70%),linear-gradient(140deg,#d4e3df,#b1c7c1)}
+main{position:relative;overflow:hidden;height:100dvh}
+iframe{position:absolute;border:0;top:50%;width:440px;height:min(100dvh,885px);transform:translate(-50%,-50%) scale(var(--scale,1))}
+iframe:first-child{left:calc(50% - min(25vw,232px))}
+iframe:last-child{left:calc(50% + min(25vw,232px))}
+@media(max-width:880px){iframe{height:880px}}
+</style>
+</head>
+<body>
+<main>
+<iframe title="Left wallet simulator" src="/?phone=left"></iframe>
+<iframe title="Right wallet simulator" src="/?phone=right"></iframe>
+</main>
+<script>
+function fit(){
+  const scale=innerWidth<=880?Math.min(innerWidth/880,innerHeight/880):1;
+  document.documentElement.style.setProperty('--scale',scale);
+}
+fit();
+window.addEventListener('resize',fit);
+</script>
+</body></html>
