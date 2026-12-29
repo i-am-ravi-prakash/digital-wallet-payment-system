@@ -51,3 +51,5 @@ A timeout leaves the withdrawal pending. If the bank stays unreachable, the hold
 - **Delayed receipts.** The wallet records the receipt event alongside the payment result. A background process publishes it to Kafka. The consumer uses the payment ID to discard duplicates, so receipt delivery can catch up after an outage.
 
 [Payment design and failure handling](docs/DESIGN.md) · [Wallet API](docs/API.md) · [PIN and payment approvals](docs/PINS.md)
+
+For throughput, latency and receipt backlog measurements, see the [isolated load test and results](docs/LOAD-TEST.md).
