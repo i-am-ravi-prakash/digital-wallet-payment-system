@@ -18,6 +18,37 @@ flowchart LR
     G --> S[Pinned Java snapshot]
 ```
 
+## Find the running checkout from IntelliJ
+
+A downloaded archive lacks the private .env file and .local directory. Compose reads variables even for logs and exec. If the default wallet is already running, open its original directory in IntelliJ. To locate it from any terminal on the Docker host, run
+
+```bash
+docker inspect -f '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' digital-wallet-payment-system-wallet-1
+```
+
+Change into that directory before running Compose commands or accessing simulator credentials. Keep .env, the PIN CSV, logs and backups private. Running setup in a second checkout generates unrelated secrets. For quick checks independent of the current directory, use
+
+```bash
+docker logs --tail 20 -f digital-wallet-payment-system-wallet-1
+# Ctrl+C stops following logs. Run the next command separately.
+docker exec -it digital-wallet-payment-system-postgres-1 psql -U wallet -d wallet
+# Type \q to exit psql.
+```
+
+## Follow a payment
+
+Reload the phone simulator after an upgrade. Copy the eight-character reference in transaction history. Replace the example below with your reference or a full correlation ID.
+
+```bash
+python3 scripts/trace-payment.py 1c20546b
+```
+
+The script searches the active JSON files and prints times in IST. The simulator uses one correlation ID across lookup, confirmation, PIN retries, submission, bank work and receipt delivery. Request IDs distinguish individual HTTP attempts. Idempotency keys remain separate. Earlier payments only show events recorded by the version running at the time.
+
+A rejected HTTP request has a numeric status and an allowlisted reason such as INVALID_TRANSACTION_PIN or INSUFFICIENT_FUNDS. No PIN, raw rejection message or payment amount is logged. TRANSACTION_PIN_VERIFIED alone does not mean that a payment committed. Approval consumption, balance locks, reservation changes, debits, credits and outcomes are logged after commit. Their timestamps indicate when the transaction committed and do not measure lock wait time.
+
+The first panel on Payment health groups `wallet_payments_total` by type and outcome. The original aggregate panel remains available for historical comparisons. An accepted money request settles as P2P. A rejected authorization has no final payment outcome. Replaying a committed command does not increment the payment counter. Bank submissions count when settled. No historical events are backfilled.
+
 ## Local monitoring
 
 Use Java 21 and Docker Desktop. Keep the normal Compose project name and the original .env to reuse the existing database. For an older password-based installation follow the [PIN migration guide](PINS.md) first.
@@ -40,7 +71,7 @@ A payment event counts a committed state transition. A submission and a final re
 
 ## Correlation and privacy
 
-Send an optional UUID in X-Correlation-ID. The response contains the accepted or generated value. Use a random ID for each request. Bank work, callbacks and the Kafka receipt path reuse the payment's correlation ID across retries. Existing records with no context fall back to the payment UUID. The new nullable columns in wallet V6 and bank V3 require no backfill.
+Send an optional UUID in X-Correlation-ID. The response contains the accepted or generated value. Use a random ID for each payment journey. Each HTTP attempt also gets a server-generated X-Request-ID. Bank work, callbacks and the Kafka receipt path reuse the payment's correlation ID across retries. Existing records with no context fall back to the payment UUID. The new nullable columns in wallet V6 and bank V3 require no backfill.
 
 Log files live under .local/observability/<service>/local/application.log. The formatter keeps event names, time, service, environment, level, validated UUIDs and selected exception types and source locations. It discards arbitrary application messages, payloads, exception messages and unrelated MDC fields. Framework events have limited detail as a result. Identifiers stay out of metric labels. The log file rolls at 4 MB with a 16 MB archive budget per service. Treat local logs and snapshots as private.
 
@@ -73,7 +104,7 @@ Only when authorized, export DD_API_KEY and the correct DD_SITE in the launching
 
 To stop monitoring without deleting data, run `GRAFANA_PASSWORD=unused docker compose -f compose.yaml -f compose.monitoring.yaml stop grafana prometheus`. Stop the optional Agent explicitly with the same Compose files and credentials used to start it. Provisioned alerts persist in Grafana's database. Pause alert rules before disconnecting the gateway. Return to the basic wallet with `./scripts/start.sh`. Never use volume deletion as an upgrade step.
 
-The following test creates a synthetic customer and a simulated deposit. Use a separate Compose project and distinct ports. Stop any earlier test project before reusing its ports.
+The following tests create synthetic customers and simulated payments. The journey check uses Node 22 or newer to run the actual form handlers with a simulated DOM, scripted PIN input and real local HTTP calls. Use a separate Compose project and distinct ports. Stop any earlier test project before reusing its ports.
 
 ```bash
 export COMPOSE_PROJECT_NAME=walletobs WALLET_PORT=18090 BANK_PORT=18091
@@ -81,6 +112,7 @@ export PROMETHEUS_PORT=29090 GRAFANA_PORT=23000 OBS_DIR="$PWD/.local/obs-test"
 ./scripts/monitor.sh
 python3 scripts/check-monitoring.py
 python3 scripts/check-telemetry.py
+node scripts/check-journey.mjs
 ./scripts/check-migration.sh
 ./scripts/check-ledger.sh
 ```

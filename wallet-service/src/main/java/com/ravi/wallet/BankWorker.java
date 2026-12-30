@@ -68,6 +68,7 @@ class BankWorker {
         for(var job:jobs) {
             UUID id=(UUID)job.get("id");
             try (var scope=new Correlation(Objects.toString(job.get("correlation_id"),null),id)) {
+                PaymentTelemetry.type(Api.Kind.valueOf(job.get("kind").toString()));
                 try {
                     Result result;
                     try {
@@ -93,7 +94,6 @@ class BankWorker {
 
     private void settle(Result r) {
         if(db.update("update payments set state=? where id=? and state='PENDING'",r.state,r.id)==0) return;
-        Signals.committed(r.state.equals("SUCCESS")?PAYMENT_SUCCESS:PAYMENT_FAILED,r.id);
         long posted=r.state.equals("SUCCESS")?r.amount:0;
         int changed=r.kind.equals("WITHDRAWAL")
                 ? db.update("""
@@ -102,5 +102,8 @@ class BankWorker {
                         """,posted,r.amount,r.owner)
                 : db.update("update wallet_balance set total_balance=total_balance+? where wallet_id=?",posted,r.owner);
         if(changed!=1) throw new IllegalStateException("Missing balance during bank settlement");
+        if(r.kind.equals("WITHDRAWAL")) Signals.committed(RESERVATION_RELEASED,r.id);
+        if(posted>0) Signals.committed(r.kind.equals("WITHDRAWAL")?WALLET_DEBITED:WALLET_CREDITED,r.id);
+        PaymentTelemetry.outcome(Api.Kind.valueOf(r.kind),r.state.equals("SUCCESS"),r.id);
     }
 }

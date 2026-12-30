@@ -2,6 +2,7 @@ package com.ravi.wallet;
 
 import com.ravi.telemetry.*;
 import static com.ravi.telemetry.SafeJson.Event.*;
+import static com.ravi.telemetry.SafeJson.Reason.*;
 import java.time.*;
 import java.util.*;
 import org.springframework.http.HttpStatus;
@@ -32,7 +33,8 @@ class Transfers {
             return result;
         }
         var prior=db.queryForMap("select fingerprint,result from commands where owner=? and key=?",user,key);
-        if(!fingerprint.equals(prior.get("fingerprint"))) throw conflict("Key reused with different input");
+        if(!fingerprint.equals(prior.get("fingerprint"))) throw Signals.rejection(IDEMPOTENCY_CONFLICT,conflict("Key reused with different input"));
+        Signals.committed(COMMAND_REPLAYED,null);
         return (UUID)prior.get("result");
     }
 
@@ -45,9 +47,9 @@ class Transfers {
                 where mobile_number=? and u.status='ACTIVE' and w.status='ACTIVE'
                 """,(rs,n)->new Recipient(rs.getObject("wallet_id",UUID.class),
                         rs.getString("name")),address);
-        if(matches.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"No wallet found for this recipient");
+        if(matches.isEmpty()) throw Signals.rejection(RECIPIENT_NOT_FOUND,new ResponseStatusException(HttpStatus.NOT_FOUND,"No wallet found for this recipient"));
         var recipient=matches.getFirst();
-        if(user.equals(recipient.id())) throw conflict("Choose another wallet");
+        if(user.equals(recipient.id())) throw Signals.rejection(SELF_TRANSFER,conflict("Choose another wallet"));
         return recipient;
     }
 
@@ -57,7 +59,7 @@ class Transfers {
                 where wallet_id in (?,?) and u.status='ACTIVE' and w.status='ACTIVE'
                 order by wallet_id for share of w,u
                 """,UUID.class,first,second);
-        if(active.size()!=(first.equals(second)?1:2)) throw conflict("Wallet unavailable");
+        if(active.size()!=(first.equals(second)?1:2)) throw Signals.rejection(WALLET_UNAVAILABLE,conflict("Wallet unavailable"));
     }
 
     String fingerprint(Api.Kind kind,Api.Instruction input) {
@@ -94,9 +96,10 @@ class Transfers {
                 requireActive(user,user);
                 if(kind==Api.Kind.WITHDRAWAL && db.update("""
                         update wallet_balance set reserved_balance=reserved_balance+? where wallet_id=? and available_balance>=?
-                        """,input.amount(),user,input.amount())==0) throw conflict("Insufficient available funds");
+                        """,input.amount(),user,input.amount())==0) throw Signals.rejection(INSUFFICIENT_FUNDS,conflict("Insufficient available funds"));
                 db.update("insert into payments(id,owner,kind,amount,state,fault,correlation_id) values(?,?,?,?,'PENDING',?,?)",
                         id,user,kind.name(),input.amount(),input.fault().name(),Correlation.current());
+                if(kind==Api.Kind.WITHDRAWAL) Signals.committed(FUNDS_RESERVED,id);
                 Signals.committed(PAYMENT_SUBMITTED,id);
             }
         });
@@ -109,12 +112,15 @@ class Transfers {
                 select wallet_id from wallet_balance where wallet_id in (?,?)
                 order by wallet_id for no key update
                 """,from,to).size()!=2) throw conflict("Balance unavailable");
+        Signals.committed(BALANCES_LOCKED,id);
         if(db.update("update wallet_balance set total_balance=total_balance-? where wallet_id=? and available_balance>=?",amount,from,amount)==0)
-            throw conflict("Insufficient available funds");
+            throw Signals.rejection(INSUFFICIENT_FUNDS,conflict("Insufficient available funds"));
         db.update("update wallet_balance set total_balance=total_balance+? where wallet_id=?",amount,to);
         db.update("insert into payments(id,owner,peer,amount,kind,state,request_id,correlation_id) values(?,?,?,?,'P2P','SUCCESS',?,?)",
                 id,from,to,amount,request,Correlation.current());
-        Signals.committed(PAYMENT_SUCCESS,id);
+        Signals.committed(WALLET_DEBITED,id);
+        Signals.committed(WALLET_CREDITED,id);
+        PaymentTelemetry.outcome(Api.Kind.P2P,true,id);
     }
 
     @Transactional

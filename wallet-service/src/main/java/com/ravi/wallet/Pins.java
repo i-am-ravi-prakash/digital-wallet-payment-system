@@ -1,6 +1,9 @@
 package com.ravi.wallet;
 
 import java.util.*;
+import com.ravi.telemetry.Signals;
+import static com.ravi.telemetry.SafeJson.Event.*;
+import static com.ravi.telemetry.SafeJson.Reason.*;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -71,7 +74,8 @@ class Pins {
             db.update("update wallet_credentials set "+failures+"=?,"+until+
                     "=case when ?=5 then clock_timestamp()+interval '15 minutes' end where wallet_id=?",n,n,id);
             if(n==5) throw locked();
-            throw new ResponseStatusException(type==MPIN && replacement==null?HttpStatus.UNAUTHORIZED:HttpStatus.FORBIDDEN,"Invalid PIN.");
+            throw Signals.rejection(type==MPIN ? INVALID_MPIN : INVALID_TRANSACTION_PIN,
+                    new ResponseStatusException(type==MPIN && replacement==null?HttpStatus.UNAUTHORIZED:HttpStatus.FORBIDDEN,"Invalid PIN."));
         }
         if(replacement!=null) {
             validate(replacement);
@@ -91,10 +95,12 @@ class Pins {
     }
 
     Map<String,Object> issue(UUID wallet,long version,String fingerprint) {
-        return db.queryForMap("""
+        var challenge=db.queryForMap("""
                 insert into payment_challenges(id,owner,version,fingerprint)
                 values(?,?,?,?) returning id,expires
                 """,UUID.randomUUID(),wallet,version,fingerprint);
+        Signals.emit(CHALLENGE_ISSUED,null);
+        return challenge;
     }
 
     @Transactional(noRollbackFor=ResponseStatusException.class)
@@ -102,6 +108,7 @@ class Pins {
         if(proof==null || proof.challengeId()==null) throw bad("Review the transaction and enter your transaction PIN.");
         throttle("tx:"+wallet,60);
         verify(wallet,TRANSACTION,proof.transactionPin(),null,version);
+        Signals.emit(TRANSACTION_PIN_VERIFIED,null);
     }
 
     // Called within the transfer transaction, only for a new idempotency key.
@@ -112,6 +119,7 @@ class Pins {
                 where id=? and owner=? and version=? and fingerprint=?
                 and consumed is null and expires>clock_timestamp()
                 """,proof.challengeId(),wallet,version,fingerprint)!=1)
-            throw Transfers.conflict("Approval expired, used or changed. Review the payment again.");
+            throw Signals.rejection(INVALID_APPROVAL,Transfers.conflict("Approval expired, used or changed. Review the payment again."));
+        Signals.committed(APPROVAL_CONSUMED,null);
     }
 }

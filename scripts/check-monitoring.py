@@ -32,13 +32,18 @@ else:
     raise RuntimeError("Missing scrape target")
 assert query('payment_events_total{event="PAYMENT_SUCCESS"}')
 assert query('wallet_bank_pending')
+types = query('wallet_payments_total{service="wallet-service"}')
+assert {(s["metric"]["type"], s["metric"]["outcome"]) for s in types} == {
+    (kind,result) for kind in ("P2P","DEPOSIT","WITHDRAWAL") for result in ("SUCCESS","FAILED")}
 assert query('hikaricp_connections_max')
 for dashboard in ("payments","runtime","pools","delivery"):
     panels = get("dashboards/uid/wallet-"+dashboard)["dashboard"]["panels"]
-    assert len(panels)==4
+    assert len(panels)==(5 if dashboard=="payments" else 4)
+    if dashboard=="payments":
+        assert any("wallet_payments_total" in p["targets"][0]["expr"] for p in panels)
     for panel in panels:
         query(panel["targets"][0]["expr"])
-print("PASS   both services, business and pool metrics, 16 Grafana panel queries")
+print("PASS   both services, business and pool metrics, 17 Grafana panel queries")
 if os.getenv("CHECK_ALERTS")=="1":
     groups = get("prometheus/grafana/api/v1/rules")["data"]["groups"]
     rules = [r for g in groups if g["name"]=="wallet" for r in g["rules"]]

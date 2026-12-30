@@ -2,13 +2,46 @@
   "uid": "wallet-payments",
   "title": "Payment health",
   "schemaVersion": 40,
-  "version": 1,
+  "version": 3,
   "refresh": "15s",
   "time": {
     "from": "now-30m",
     "to": "now"
   },
   "panels": [
+    {
+      "id": 5,
+      "title": "Committed payments by type and outcome / 2 min",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "wallet-prom"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 9
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by(type,outcome) (increase(wallet_payments_total{service=\"wallet-service\"}[2m]))",
+          "legendFormat": "{{type}} · {{outcome}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "wallet-prom"
+          }
+        }
+      ]
+    },
     {
       "id": 1,
       "title": "Committed payment outcomes / 2 min",
@@ -19,7 +52,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 0,
+        "y": 9,
         "w": 12,
         "h": 9
       },
@@ -52,7 +85,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 0,
+        "y": 9,
         "w": 12,
         "h": 9
       },
@@ -85,7 +118,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 9,
+        "y": 18,
         "w": 12,
         "h": 9
       },
@@ -118,7 +151,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 9,
+        "y": 18,
         "w": 12,
         "h": 9
       },

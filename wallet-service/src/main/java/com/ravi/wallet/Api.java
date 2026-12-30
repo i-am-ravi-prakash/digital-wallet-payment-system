@@ -41,6 +41,7 @@ class Api {
     @PostMapping("/wallets/resolve")
     Object resolve(@RequestAttribute UUID user,@RequestBody @Valid MobileLookup input) {
         var recipient=transfers.recipient(user,input.mobile());
+        com.ravi.telemetry.Signals.emit(com.ravi.telemetry.SafeJson.Event.RECIPIENT_RESOLVED,null);
         return Map.of("mobile",input.mobile(),"fullName",recipient.name());
     }
 
@@ -49,6 +50,7 @@ class Api {
                      @PathVariable String type,@RequestBody @Valid Instruction input) {
         pins.throttle("review:"+user,60);
         Kind kind=Kind.valueOf(type.toUpperCase(Locale.ROOT));
+        PaymentTelemetry.type(kind);
         String fingerprint=transfers.fingerprint(kind,input);
         return pins.issue(user,version,transfers.binding(user,fingerprint,input));
     }
@@ -56,6 +58,7 @@ class Api {
     @PostMapping("/money-requests/{id}/challenge")
     Object acceptChallenge(@RequestAttribute UUID user,@RequestAttribute long version,@PathVariable UUID id) {
         pins.throttle("review:"+user,60);
+        PaymentTelemetry.type(Kind.P2P);
         return pins.issue(user,version,transfers.requestBinding(user,id));
     }
 
@@ -63,14 +66,17 @@ class Api {
     Object transfer(@RequestAttribute UUID user,@RequestAttribute long version,
                     @RequestHeader("Idempotency-Key") String key,
                     @PathVariable String type,@RequestBody @Valid Instruction input) {
+        Kind kind=Kind.valueOf(type.toUpperCase(Locale.ROOT));
+        PaymentTelemetry.type(kind);
         pins.check(user,version,input.proof());
-        var id=transfers.initiate(user,key,Kind.valueOf(type.toUpperCase(Locale.ROOT)),input,version);
+        var id=transfers.initiate(user,key,kind,input,version);
         return detail(user,id);
     }
 
     @PostMapping("/money-requests")
     Object request(@RequestAttribute UUID user,@RequestAttribute long version,
                    @RequestHeader("Idempotency-Key") String key,@RequestBody @Valid Instruction input) {
+        PaymentTelemetry.type(Kind.REQUEST);
         pins.check(user,version,input.proof());
         return Map.of("id",transfers.initiate(user,key,Kind.REQUEST,input,version));
     }
@@ -79,6 +85,7 @@ class Api {
     Object decide(@RequestAttribute UUID user,@RequestAttribute long version,
                   @RequestHeader("Idempotency-Key") String key,@PathVariable UUID id,@PathVariable String action,
                   @RequestBody(required=false) Pins.Proof proof) {
+        PaymentTelemetry.type(action.equals("accept")?Kind.P2P:Kind.REQUEST);
         if(action.equals("accept")) pins.check(user,version,proof);
         UUID result=transfers.decide(user,key,id,action,proof,version);
         return action.equals("accept") ? detail(user,result) : Map.of("id",id);

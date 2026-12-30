@@ -26,3 +26,9 @@ One Docker snapshot showed Grafana at 75.1 MiB and Prometheus at 70.45 MiB. Thos
 The Mac ran a real Qwen 2.5 1.5B follow-up through native Ollama on the Grafana incident after the test wallet stopped. The initial unconstrained response failed validation and escalated. With constrained reporting, a second investigation finished in 86 seconds using two model calls and four MCP reads. It cited the bank timeout log and corresponding source line. The report did not establish why the bank timed out. The test harness deliberately delayed the response after the bank committed. The model did not receive that test label.
 
 The metrics were collected before the test wallet stopped. The alert, log and source evidence remained available during inference. The live run did not benchmark simultaneous model inference and payment traffic.
+
+## Payment journey update
+
+A subsequent upgrade added one panel to Payment health, bringing the dashboard suite to 17 queries. All passed on the isolated and original stacks. The database schema was unchanged. The newer baseline contained 1,019 users, wallets, balances, credentials and bank accounts each, 1,056 payments, 1,046 journal rows and 1,056 inbox and outbox rows each. Row checksums matched across 13 tables after the update. All 2,092 ledger legs summed to zero.
+
+Seven Java tests and ten acceptance checks passed. The simulator handler test used a simulated DOM and real HTTP against the isolated stack. A rejected PIN and retry shared a correlation ID across five distinct HTTP requests with a single committed debit, credit and receipt. Six insufficient-funds rejections emitted no committed balance events. Prometheus and the newly created database rows agreed on five successful P2P transfers, two successful deposits, two successful withdrawals, one failed deposit and one failed withdrawal.

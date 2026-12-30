@@ -9,6 +9,11 @@ public final class Signals {
     private static final org.slf4j.Logger LOG=LoggerFactory.getLogger("wallet.events");
     private Signals() {}
 
+    public static <E extends RuntimeException> E rejection(SafeJson.Reason reason,E error) {
+        org.slf4j.MDC.put("reason",reason.name());
+        return error;
+    }
+
     public static void committed(Event event, UUID payment) {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override public void afterCommit() {

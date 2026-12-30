@@ -63,8 +63,9 @@ function notify(text,error=false){
   timeout=setTimeout(()=>item.hidden=true,4200);
 }
 
-async function api(path,data,identity=user,key=crypto.randomUUID()){
+async function api(path,data,identity=user,key=crypto.randomUUID(),journey){
   const headers={'Content-Type':'application/json','Idempotency-Key':key};
+  if(journey) headers['X-Correlation-ID']=journey;
   if(identity) headers.Authorization='Bearer '+identity.token;
   const result=await fetch('/api/v1/'+path,{headers,method:data?'POST':'GET',body:data?JSON.stringify(data):undefined});
   const json=await result.json();
@@ -257,14 +258,19 @@ el('identity').onchange=e=>run(async()=>{
 for(const button of el('tabs').children) button.onclick=()=>configure(button.dataset.mode);
 
 // Keep a retry key for an ambiguous network failure, even across a page reload.
-async function command(path,payload,proof){
+function paymentJourney(path,payload){
   const slot=prefix+'pending:'+user.id;
   const fingerprint=JSON.stringify([path,payload]);
   const last=JSON.parse(sessionStorage.getItem(slot)||'null');
-  const key=last?.fingerprint===fingerprint?last.key:crypto.randomUUID();
-  sessionStorage.setItem(slot,JSON.stringify({fingerprint,key}));
+  const retry=last?.fingerprint===fingerprint;
+  return {slot,path,payload,fingerprint,key:retry?last.key:crypto.randomUUID(),
+          journey:(retry && last.journey) || crypto.randomUUID()};
+}
+
+async function command({slot,path,payload,fingerprint,key,journey},proof){
+  sessionStorage.setItem(slot,JSON.stringify({fingerprint,key,journey}));
   const body=proof ? (path.endsWith('/accept')?proof:{...payload,proof}) : payload;
-  const result=await api(path,body,user,key);
+  const result=await api(path,body,user,key,journey);
   sessionStorage.removeItem(slot);
   return result;
 }
@@ -275,12 +281,13 @@ form.onsubmit=e=>{
   if(amount<1 || amount>100000000) return notify('Enter ₹0.01 to ₹10,00,000.',true);
   const body=el('peerLabel').hidden?{amount,fault:form.elements.fault.value}:{amount,peer:form.elements.peer.value};
   run(async()=>{
-    const recipient=body.peer ? await api('wallets/resolve',{mobile:body.peer}) : null;
+    const attempt=paymentJourney(mode==='request'?'money-requests':'transfers/'+mode,body);
+    const recipient=body.peer ? await api('wallets/resolve',{mobile:body.peer},user,undefined,attempt.journey) : null;
     el('direction').textContent=names[mode];
     el('recipient').textContent=recipient?.fullName || 'Simulated bank';
     el('destination').textContent=recipient ? '+91 '+recipient.mobile : el('accountNumber').textContent;
     el('sum').textContent=money(amount);
-    pending=body;
+    pending=attempt;
     form.hidden=true;
     el('review').hidden=false;
     el('scroll').scrollTop=0;
@@ -289,12 +296,12 @@ form.onsubmit=e=>{
 el('edit').onclick=()=>go('transfer');
 el('confirm').onclick=()=>run(async()=>{
     if(!pending) return;
-    const body=pending;
-    const challenge=await api('authorizations/'+mode,body);
+    const attempt=pending;
+    const body=attempt.payload;
+    const challenge=await api('authorizations/'+mode,body,user,undefined,attempt.journey);
     const details=[names[mode],money(body.amount),el('recipient').textContent,el('destination').textContent].join(' · ');
     const transactionPin=await askPin('Transaction PIN',details,'Approve',challenge.expires);
-    const result=await command(mode==='request'?'money-requests':'transfers/'+mode,body,
-                               {challengeId:challenge.id,transactionPin});
+    const result=await command(attempt,{challengeId:challenge.id,transactionPin});
     if(mode==='request') el('side').value='outgoing';
     form.elements.amount.value='';
     go(mode==='request'?'inbox':'home');
@@ -327,14 +334,15 @@ function drawRequests(items,side){
         const b=node('button',action==='accept'?'Pay now':action==='reject'?'Reject':'Cancel',action==='accept'?'':'plain');
         b.onclick=()=>run(async()=>{
           const path='money-requests/'+r.id+'/';
+          const attempt=paymentJourney(path+action,{});
           let proof;
           if(action==='accept'){
-            const challenge=await api(path+'challenge',{});
+            const challenge=await api(path+'challenge',{},user,undefined,attempt.journey);
             const transactionPin=await askPin('Transaction PIN','Pay '+money(r.amount)+' to '+name,
                                               'Approve payment',challenge.expires);
             proof={challengeId:challenge.id,transactionPin};
           }
-          await command(path+action,{},proof);
+          await command(attempt,proof);
           await refresh();
         });
         actions.append(b);
