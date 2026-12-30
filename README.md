@@ -108,4 +108,4 @@ The receipt publisher became a bottleneck. At 55.25 transfers per second over tw
 
 These local measurements used an 8 GB Mac with 144 synthetic customers and the load generator on the same host. The isolated benchmark raised the per-IP limit from 180 to 180,000 POSTs per minute. With the default limit, 88 of 120 attempts succeeded in a single-IP burst. The figures describe these workloads and test durations only.
 
-[Benchmark report](docs/LOAD-TEST.md) · [Payment design and failure handling](docs/DESIGN.md) · [Wallet API](docs/API.md) · [PIN and payment approvals](docs/PINS.md)
+[Monitoring and incident investigation](docs/MONITORING.md) · [Benchmark report](docs/LOAD-TEST.md) · [Payment design and failure handling](docs/DESIGN.md) · [Wallet API](docs/API.md) · [PIN and payment approvals](docs/PINS.md)

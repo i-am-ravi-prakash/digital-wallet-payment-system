@@ -47,10 +47,12 @@ DO $$ BEGIN
   THEN RAISE EXCEPTION 'PIN migration mismatch'; END IF;
 END $$;
 SQL
-  cat wallet-service/src/main/resources/db/migration/V5__*.sql
+  cat wallet-service/src/main/resources/db/migration/V{5,6}__*.sql
   cat <<'SQL'
 DO $$ DECLARE target uuid; grant_id uuid := gen_random_uuid();
 BEGIN
+  IF (SELECT count(*) FROM payments WHERE correlation_id IS NULL) <> 2
+  THEN RAISE EXCEPTION 'Legacy payment context changed'; END IF;
   SELECT wallet_id INTO target FROM wallets;
   INSERT INTO payments(id,owner,amount,kind,state)
   VALUES(grant_id,target,100000,'SIMULATOR_CREDIT','SUCCESS');
@@ -68,4 +70,23 @@ END $$;
 ROLLBACK;
 SQL
 } | docker compose exec -T postgres psql -Xq -U wallet -d wallet -v ON_ERROR_STOP=1
-echo "PASS   V3–V5 migrations and one-time credit, existing balance, hold, payments, mobile sequence and ledger"
+{
+  echo "BEGIN; CREATE SCHEMA bank_migration_test; SET LOCAL search_path = bank_migration_test;"
+  cat financial-gateway-simulator/src/main/resources/db/migration/V{1,2}__*.sql
+  cat <<'SQL'
+INSERT INTO accounts(owner) VALUES (gen_random_uuid());
+INSERT INTO operations(id,owner,kind,amount,fault,due)
+SELECT gen_random_uuid(),owner,'DEPOSIT',123,'NORMAL',now() FROM accounts;
+SQL
+  cat financial-gateway-simulator/src/main/resources/db/migration/V3__*.sql
+  cat <<'SQL'
+DO $$
+BEGIN
+  IF NOT EXISTS(SELECT FROM operations JOIN accounts USING(owner)
+    WHERE amount=123 AND state='PENDING' AND correlation_id IS NULL AND length(account_number)=15)
+  THEN RAISE EXCEPTION 'Legacy operation lost'; END IF;
+END $$;
+ROLLBACK;
+SQL
+} | docker compose exec -T postgres psql -Xq -U bank -d bank -v ON_ERROR_STOP=1
+echo "PASS   Bank V3 and wallet V3–V6 migrations and one-time credit, existing balance, hold, payments, mobile sequence and ledger"
