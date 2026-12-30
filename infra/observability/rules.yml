@@ -1,0 +1,13 @@
+groups:
+  - name: incident
+    rules:
+      - record: incident:availability
+        expr: min by(service,environment) (up{job="wallet"})
+      - record: incident:requests_per_second
+        expr: sum by(service,environment) (rate(http_server_requests_seconds_count{job="wallet",uri!~"/actuator/.*"}[1m]))
+      - record: incident:errors_per_second
+        expr: sum by(service,environment) (rate(payment_events_total{event=~"HTTP_ERROR|BANK_RETRY|CALLBACK_RETRY|OUTBOX_RETRY"}[1m]))
+      - record: incident:backlog
+        expr: sum by(service,environment) (wallet_bank_pending + wallet_outbox_unsent)
+      - record: incident:pool_utilization
+        expr: max by(service,environment) (hikaricp_connections_active / hikaricp_connections_max)

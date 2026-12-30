@@ -7,8 +7,9 @@
   <groupId>com.ravi.wallet</groupId><artifactId>digital-wallet-payment-system</artifactId>
   <version>0.1.0</version><packaging>pom</packaging>
   <properties><java.version>21</java.version></properties>
-  <modules><module>financial-gateway-simulator</module><module>wallet-service</module></modules>
+  <modules><module>telemetry</module><module>financial-gateway-simulator</module><module>wallet-service</module></modules>
   <dependencies>
+    <dependency><groupId>io.micrometer</groupId><artifactId>micrometer-registry-prometheus</artifactId></dependency>
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-web</artifactId></dependency>
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-jdbc</artifactId></dependency>
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-validation</artifactId></dependency>

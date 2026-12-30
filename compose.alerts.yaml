@@ -1,0 +1,6 @@
+services:
+  grafana:
+    environment:
+      WEBHOOK_TOKEN: ${WEBHOOK_TOKEN:?Set the context gateway webhook token}
+    volumes:
+      - ./infra/observability/grafana/alerting:/etc/grafana/provisioning/alerting:ro

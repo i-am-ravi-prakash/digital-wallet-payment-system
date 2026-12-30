@@ -1,0 +1,48 @@
+x-monitor: &monitor
+  LOGGING_FILE_NAME: /logs/application.log
+  MANAGEMENT_SERVER_PORT: "9095"
+  MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: health,prometheus
+  MANAGEMENT_METRICS_DISTRIBUTION_PERCENTILESHISTOGRAM_HTTP_SERVER_REQUESTS: "true"
+services:
+  wallet:
+    environment: *monitor
+    volumes:
+      - ${OBS_DIR:-./.local/observability}/wallet-service/local:/logs
+  gateway:
+    environment: *monitor
+    volumes:
+      - ${OBS_DIR:-./.local/observability}/financial-gateway-simulator/local:/logs
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    mem_limit: 224m
+    environment: {GOMEMLIMIT: 155MiB, GOMAXPROCS: "2"}
+    command: [--config.file=/etc/prometheus/prometheus.yml, --storage.tsdb.path=/prometheus, --storage.tsdb.retention.time=24h, --storage.tsdb.retention.size=300MB]
+    volumes:
+      - ./infra/observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./infra/observability/rules.yml:/etc/prometheus/rules.yml:ro
+      - series:/prometheus
+    networks: [default, telemetry]
+    ports: ["127.0.0.1:${PROMETHEUS_PORT:-19090}:9090"]
+  grafana:
+    image: grafana/grafana:12.3.3
+    mem_limit: 256m
+    networks: [default, telemetry]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:?Set GRAFANA_PASSWORD}
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GOMEMLIMIT: 185MiB
+      GOMAXPROCS: "2"
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./infra/observability/grafana/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./infra/observability/grafana/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./infra/observability/dashboards:/var/lib/wallet-dashboards:ro
+    ports: ["127.0.0.1:${GRAFANA_PORT:-13000}:3000"]
+networks:
+  telemetry:
+    internal: true
+volumes:
+  series:
+  grafana-data:

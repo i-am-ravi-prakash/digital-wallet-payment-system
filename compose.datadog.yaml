@@ -1,0 +1,20 @@
+# Opt in explicitly. Give the agent read-only access to the two log directories.
+services:
+  datadog:
+    image: gcr.io/datadoghq/agent:7
+    mem_limit: 384m
+    environment:
+      DD_API_KEY: ${DD_API_KEY:?Set DD_API_KEY to enable log export}
+      DD_SITE: ${DD_SITE:-datadoghq.com}
+      DD_HOSTNAME: wallet-simulator
+      DD_LOGS_ENABLED: "true"
+      DD_LOGS_CONFIG_CONTAINER_COLLECT_ALL: "false"
+      DD_APM_ENABLED: "false"
+      DD_PROCESS_AGENT_ENABLED: "false"
+    volumes:
+      - ./infra/observability/datadog.yaml:/etc/datadog-agent/conf.d/wallet.d/conf.yaml:ro
+      - ${OBS_DIR:-./.local/observability}/wallet-service/local:/logs/wallet:ro
+      - ${OBS_DIR:-./.local/observability}/financial-gateway-simulator/local:/logs/bank:ro
+      - agent-run:/opt/datadog-agent/run
+volumes:
+  agent-run:

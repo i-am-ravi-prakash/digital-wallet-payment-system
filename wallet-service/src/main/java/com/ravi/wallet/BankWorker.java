@@ -1,5 +1,7 @@
 package com.ravi.wallet;
 
+import com.ravi.telemetry.*;
+import static com.ravi.telemetry.SafeJson.Event.*;
 import java.time.Duration;
 import java.util.*;
 import org.springframework.beans.factory.annotation.Value;
@@ -28,7 +30,10 @@ class BankWorker {
         factory.setConnectTimeout(Duration.ofSeconds(1));
         factory.setReadTimeout(Duration.ofSeconds(2));
         bank=RestClient.builder().baseUrl("http://gateway:8091/internal")
-                .requestFactory(factory).defaultHeader("X-Service-Token",token).build();
+                .requestFactory(factory).requestInterceptor((request,body,next)->{
+                    request.getHeaders().set(Correlation.HEADER,Correlation.current().toString());
+                    return next.execute(request,body);
+                }).defaultHeader("X-Service-Token",token).build();
     }
 
     @io.swagger.v3.oas.annotations.security.SecurityRequirement(name="walletToken")
@@ -62,30 +67,33 @@ class BankWorker {
                 """);
         for(var job:jobs) {
             UUID id=(UUID)job.get("id");
-            try {
-                Result result;
+            try (var scope=new Correlation(Objects.toString(job.get("correlation_id"),null),id)) {
                 try {
-                    result=bank.get().uri("/operations/{id}",id).retrieve().body(Result.class);
-                } catch(HttpClientErrorException.NotFound missing) {
-                    String path=job.get("kind").equals("DEPOSIT")?"/payments":"/bank/payouts";
-                    result=bank.post().uri(path).body(Map.of("id",id,"owner",job.get("owner"),
-                            "amount",job.get("amount"),"fault",job.get("fault"))).retrieve().body(Result.class);
+                    Result result;
+                    try {
+                        result=bank.get().uri("/operations/{id}",id).retrieve().body(Result.class);
+                    } catch(HttpClientErrorException.NotFound missing) {
+                        String path=job.get("kind").equals("DEPOSIT")?"/payments":"/bank/payouts";
+                        result=bank.post().uri(path).body(Map.of("id",id,"owner",job.get("owner"),
+                                "amount",job.get("amount"),"fault",job.get("fault"))).retrieve().body(Result.class);
+                    }
+                    if(result==null || !id.equals(result.id) || !job.get("owner").equals(result.owner)
+                            || !job.get("kind").equals(result.kind) || !job.get("amount").equals(result.amount)
+                            || !job.get("fault").equals(result.fault) || !Set.of("SUCCESS","FAILED").contains(result.state))
+                        continue;
+                    var confirmed=result;
+                    tx.executeWithoutResult(s->settle(confirmed));
+                } catch(RestClientException unavailable) {
+                    // The bank may have accepted the instruction. Keep the hold until a definitive response.
+                    Signals.emit(BANK_RETRY,unavailable);
                 }
-                if(result==null || !id.equals(result.id) || !job.get("owner").equals(result.owner)
-                        || !job.get("kind").equals(result.kind) || !job.get("amount").equals(result.amount)
-                        || !job.get("fault").equals(result.fault) || !Set.of("SUCCESS","FAILED").contains(result.state))
-                    continue;
-                var confirmed=result;
-                tx.executeWithoutResult(s->settle(confirmed));
-            } catch(RestClientException unavailable) {
-                // The bank may have accepted the instruction. Keep the hold until a definitive response.
-                org.slf4j.LoggerFactory.getLogger(BankWorker.class).warn("Reconcile {} after {}",id,unavailable.getClass().getSimpleName());
             }
         }
     }
 
     private void settle(Result r) {
         if(db.update("update payments set state=? where id=? and state='PENDING'",r.state,r.id)==0) return;
+        Signals.committed(r.state.equals("SUCCESS")?PAYMENT_SUCCESS:PAYMENT_FAILED,r.id);
         long posted=r.state.equals("SUCCESS")?r.amount:0;
         int changed=r.kind.equals("WITHDRAWAL")
                 ? db.update("""

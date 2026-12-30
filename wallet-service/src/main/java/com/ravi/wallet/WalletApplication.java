@@ -1,5 +1,6 @@
 package com.ravi.wallet;
 
+import com.ravi.telemetry.*;
 import com.nimbusds.jose.*;
 import com.nimbusds.jose.crypto.*;
 import com.nimbusds.jwt.*;
@@ -24,10 +25,14 @@ import org.springframework.web.servlet.config.annotation.*;
 
 @io.swagger.v3.oas.annotations.security.SecurityScheme(name="walletToken",
         type=io.swagger.v3.oas.annotations.enums.SecuritySchemeType.HTTP, scheme="bearer", bearerFormat="JWT")
+@org.springframework.context.annotation.Import(PublicHealth.class)
 @SpringBootApplication
 @EnableScheduling
 @RestController
 public class WalletApplication implements WebMvcConfigurer {
+    @org.springframework.context.annotation.Bean
+    RequestContext requestContext(io.micrometer.core.instrument.MeterRegistry meters) { return new RequestContext(meters); }
+
     public static void main(String[] args) { SpringApplication.run(WalletApplication.class,args); }
 
     private final JdbcTemplate db;

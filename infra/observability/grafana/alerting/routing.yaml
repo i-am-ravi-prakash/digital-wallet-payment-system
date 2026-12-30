@@ -1,0 +1,21 @@
+apiVersion: 1
+contactPoints:
+  - orgId: 1
+    name: incident-context
+    receivers:
+      - uid: wallet-context
+        type: webhook
+        disableResolveMessage: true
+        settings:
+          url: http://incident-context-gateway:8081/api/v1/hooks/grafana
+          httpMethod: POST
+          authorization_scheme: Bearer
+          authorization_credentials: $WEBHOOK_TOKEN
+          maxAlerts: 10
+policies:
+  - orgId: 1
+    receiver: incident-context
+    group_by: [alertname, service, environment]
+    group_wait: 5s
+    group_interval: 1m
+    repeat_interval: 4h

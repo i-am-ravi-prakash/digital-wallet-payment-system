@@ -35,16 +35,18 @@ services:
       context: .
       args: {MODULE: financial-gateway-simulator}
     environment:
+      TELEMETRY_SERVICE: financial-gateway-simulator
       DB_PASSWORD: ${BANK_DB_PASSWORD}
       SERVICE_TOKEN: ${SERVICE_TOKEN}
     depends_on:
       postgres: {condition: service_healthy}
-    ports: ["127.0.0.1:8091:8091"]
+    ports: ["127.0.0.1:${BANK_PORT:-8091}:8091"]
   wallet:
     build:
       context: .
       args: {MODULE: wallet-service}
     environment:
+      TELEMETRY_SERVICE: wallet-service
       DB_PASSWORD: ${WALLET_DB_PASSWORD}
       SERVICE_TOKEN: ${SERVICE_TOKEN}
       PIN_PEPPER: ${PIN_PEPPER:?run scripts/setup.sh}
@@ -53,6 +55,6 @@ services:
       postgres: {condition: service_healthy}
       kafka: {condition: service_started}
       gateway: {condition: service_started}
-    ports: ["127.0.0.1:8090:8090"]
+    ports: ["127.0.0.1:${WALLET_PORT:-8090}:8090"]
 volumes:
   data:

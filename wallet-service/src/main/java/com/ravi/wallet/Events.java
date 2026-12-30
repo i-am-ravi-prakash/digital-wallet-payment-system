@@ -1,5 +1,7 @@
 package com.ravi.wallet;
 
+import com.ravi.telemetry.*;
+import static com.ravi.telemetry.SafeJson.Event.*;
 import java.util.UUID;
 import org.springframework.context.annotation.Bean;
 import org.springframework.kafka.listener.DefaultErrorHandler;
@@ -28,22 +30,37 @@ class Events {
 
     @Scheduled(fixedDelay=750)
     void publish() {
-        for(UUID id:db.queryForList("select id from outbox where not sent order by created limit 50",UUID.class)) {
-            try {
-                kafka.send(TOPIC,id.toString(),id.toString()).get(12,TimeUnit.SECONDS);
-                db.update("update outbox set sent=true where id=?",id);
-            } catch(InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
-                return;
-            } catch(Exception unavailable) {
-                org.slf4j.LoggerFactory.getLogger(Events.class).warn("Will retry outbox event {}",id);
-                return;
+        for(var row:db.queryForList("""
+                select o.id,p.correlation_id from outbox o left join payments p on o.id=p.id
+                where not o.sent order by o.created limit 50
+                """)) {
+            UUID id=(UUID)row.get("id");
+            try (var scope=new Correlation(java.util.Objects.toString(row.get("correlation_id"),null),id)) {
+                try {
+                    var record=new org.apache.kafka.clients.producer.ProducerRecord<>(TOPIC,id.toString(),id.toString());
+                    record.headers().add(Correlation.HEADER,Correlation.current().toString().getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+                    kafka.send(record).get(12,TimeUnit.SECONDS);
+                    db.update("update outbox set sent=true where id=?",id);
+                    Signals.emit(OUTBOX_SENT,null);
+                } catch(InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    return;
+                } catch(Exception unavailable) {
+                    Signals.emit(OUTBOX_RETRY,unavailable);
+                    return;
+                }
             }
         }
     }
 
     @KafkaListener(topics=TOPIC,groupId="wallet-receipts-v1")
-    void receive(String id) {
-        db.update("insert into inbox(id) select id from outbox where id=? on conflict do nothing",UUID.fromString(id));
+    void receive(String id, @org.springframework.messaging.handler.annotation.Header(
+            name=Correlation.HEADER, required=false) byte[] header) {
+        UUID payment=UUID.fromString(id);
+        String raw=header==null ? null : new String(header,java.nio.charset.StandardCharsets.US_ASCII);
+        try (var scope=new Correlation(raw,payment)) {
+            if (db.update("insert into inbox(id) select id from outbox where id=? on conflict do nothing",payment)==1)
+                Signals.emit(RECEIPT_SAVED,null);
+        }
     }
 }

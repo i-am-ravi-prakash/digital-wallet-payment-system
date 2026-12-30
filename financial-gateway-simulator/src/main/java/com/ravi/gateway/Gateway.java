@@ -1,5 +1,7 @@
 package com.ravi.gateway;
 
+import com.ravi.telemetry.*;
+import static com.ravi.telemetry.SafeJson.Event.*;
 import java.time.Duration;
 import java.util.*;
 import org.springframework.beans.factory.annotation.Value;
@@ -14,11 +16,15 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.client.*;
 import org.springframework.web.server.ResponseStatusException;
 
+@org.springframework.context.annotation.Import(PublicHealth.class)
 @SpringBootApplication
 @EnableScheduling
 @RestController
 @RequestMapping("/internal")
 public class Gateway {
+    @org.springframework.context.annotation.Bean
+    RequestContext requestContext(io.micrometer.core.instrument.MeterRegistry meters) { return new RequestContext(meters); }
+
     public static void main(String[] args) { SpringApplication.run(Gateway.class, args); }
     enum Fault { NORMAL, DECLINE, DELAY, TIMEOUT, DUPLICATE }
     enum Kind { DEPOSIT, WITHDRAWAL }
@@ -37,7 +43,10 @@ public class Gateway {
         factory.setConnectTimeout(Duration.ofSeconds(2));
         factory.setReadTimeout(Duration.ofSeconds(2));
         callbacks = RestClient.builder().requestFactory(factory).baseUrl("http://wallet:8090")
-                .defaultHeader("X-Service-Token", token).build();
+                .requestInterceptor((request,body,next)->{
+                    request.getHeaders().set(Correlation.HEADER,Correlation.current().toString());
+                    return next.execute(request,body);
+                }).defaultHeader("X-Service-Token", token).build();
     }
 
     @ModelAttribute
@@ -75,14 +84,15 @@ public class Gateway {
         boolean created = Boolean.TRUE.equals(tx.execute(s -> {
             provision(order.owner);
             int inserted = db.update("""
-                insert into operations(id,owner,amount,kind,fault,due)
-                values (?,?,?,?,?,now()+? * interval '1 second') on conflict do nothing
-                """,order.id,order.owner,order.amount,kind.name(),order.fault.name(),order.fault == Fault.DELAY ? 15 : 0);
+                insert into operations(id,owner,amount,kind,fault,correlation_id,due)
+                values (?,?,?,?,?,?,now()+? * interval '1 second') on conflict do nothing
+                """,order.id,order.owner,order.amount,kind.name(),order.fault.name(),Correlation.current(),order.fault == Fault.DELAY ? 15 : 0);
             var op = status(order.id);
             if (!op.get("owner").equals(order.owner) || !op.get("amount").equals(order.amount)
                     || !op.get("kind").equals(kind.name()) || !op.get("fault").equals(order.fault.name()))
                 throw new ResponseStatusException(HttpStatus.CONFLICT);
             settle(order.id);
+            if (inserted == 1) Signals.committed(BANK_ACCEPTED,order.id);
             return inserted == 1;
         }));
         // The remote commit has already happened. Lose the first response outside the transaction.
@@ -110,18 +120,22 @@ public class Gateway {
 
     @Scheduled(fixedDelay=1000)
     void notifyWallet() {
-        for (var id : db.queryForList("select id from operations where not notified and due<=now() order by due limit 20",UUID.class)) {
-            tx.executeWithoutResult(s -> settle(id));
-            var fault = status(id).get("fault");
-            try {
-                // TIMEOUT deliberately drops the callback too, exercising status reconciliation.
-                if (!"TIMEOUT".equals(fault)) {
-                    for (int i=0; i<("DUPLICATE".equals(fault) ? 2 : 1); i++)
-                        callbacks.post().uri("/internal/bank-events/{id}",id).retrieve().toBodilessEntity();
+        for (var row : db.queryForList("select id,correlation_id from operations where not notified and due<=now() order by due limit 20")) {
+            UUID id=(UUID)row.get("id");
+            try (var scope=new Correlation(java.util.Objects.toString(row.get("correlation_id"),null),id)) {
+                tx.executeWithoutResult(s -> settle(id));
+                var fault = status(id).get("fault");
+                try {
+                    // TIMEOUT deliberately drops the callback too, exercising status reconciliation.
+                    if (!"TIMEOUT".equals(fault)) {
+                        for (int i=0; i<("DUPLICATE".equals(fault) ? 2 : 1); i++)
+                            callbacks.post().uri("/internal/bank-events/{id}",id).retrieve().toBodilessEntity();
+                    }
+                    db.update("update operations set notified=true where id=?",id);
+                } catch (RestClientException unavailable) {
+                    Signals.emit(CALLBACK_RETRY,unavailable);
+                    db.update("update operations set due=now()+interval '10 seconds' where id=?",id);
                 }
-                db.update("update operations set notified=true where id=?",id);
-            } catch (RestClientException unavailable) {
-                db.update("update operations set due=now()+interval '10 seconds' where id=?",id);
             }
         }
     }

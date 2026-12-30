@@ -1,0 +1,7 @@
+apiVersion: 1
+providers:
+  - name: wallet
+    type: file
+    folder: Wallet
+    options:
+      path: /var/lib/wallet-dashboards

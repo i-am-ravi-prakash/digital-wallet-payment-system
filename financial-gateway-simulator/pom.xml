@@ -3,4 +3,7 @@
   <parent><groupId>com.ravi.wallet</groupId><artifactId>digital-wallet-payment-system</artifactId><version>0.1.0</version></parent>
   <artifactId>financial-gateway-simulator</artifactId>
 
+  <dependencies>
+    <dependency><groupId>com.ravi.wallet</groupId><artifactId>telemetry</artifactId><version>${project.version}</version></dependency>
+  </dependencies>
 </project>

@@ -19,6 +19,8 @@ case "${1:-}" in
     docker compose up -d --build ;;
   capacity)
     mkdir -p "$d/build/wallet-service"
+    mkdir -p "$d/build/telemetry"
+    cp -R telemetry/src telemetry/pom.xml "$d/build/telemetry/"
     cp pom.xml Dockerfile "$d/build/"
     cp -R wallet-service/src wallet-service/pom.xml "$d/build/wallet-service/"
     mkdir -p "$d/build/financial-gateway-simulator"
@@ -31,7 +33,7 @@ target='pins.throttle("ip:"+request.getRemoteAddr(),180)'
 assert s.count(target)==1
 p.write_text(s.replace(target,target.replace('180','180000')))
 PY
-    ./mvnw -o -B -ntp -f "$d/build/pom.xml" -pl wallet-service -DskipTests package
+    ./mvnw -o -B -ntp -f "$d/build/pom.xml" -pl wallet-service -am -DskipTests package
     docker build --build-arg MODULE=wallet-service -t walletbench-wallet "$d/build"
     docker compose up -d --no-deps --no-build --force-recreate wallet ;;
   check) bash scripts/check-ledger.sh; exit ;;

@@ -1,0 +1,11 @@
+logs:
+  - type: file
+    path: /logs/wallet/application.log
+    source: java
+    service: wallet-service
+    tags: ["env:local"]
+  - type: file
+    path: /logs/bank/application.log
+    source: java
+    service: financial-gateway-simulator
+    tags: ["env:local"]

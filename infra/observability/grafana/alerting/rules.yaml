@@ -1,0 +1,167 @@
+apiVersion: 1
+groups:
+  - orgId: 1
+    name: wallet
+    folder: Wallet
+    interval: 10s
+    rules:
+      - uid: wallet-bank
+        title: Bank reconciliation retry
+        condition: B
+        for: 0s
+        noDataState: OK
+        execErrState: KeepLast
+        labels: {service: wallet-service, environment: local, severity: warning}
+        annotations:
+          summary: Bank reconciliation retry
+        data:
+          - refId: A
+            datasourceUid: wallet-prom
+            relativeTimeRange: {from: 120, to: 0}
+            model:
+              refId: A
+              expr: 'sum(increase(payment_events_total{service="wallet-service",event="BANK_RETRY"}[1m]))'
+              instant: true
+              range: false
+              intervalMs: 10000
+              maxDataPoints: 120
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+                  operator: {type: and}
+                  query: {params: [B]}
+                  reducer: {type: last, params: []}
+                  type: query
+      - uid: wallet-outbox
+        title: Kafka delivery backlog
+        condition: B
+        for: 1m
+        noDataState: OK
+        execErrState: KeepLast
+        labels: {service: wallet-service, environment: local, severity: high}
+        annotations:
+          summary: Kafka delivery backlog
+        data:
+          - refId: A
+            datasourceUid: wallet-prom
+            relativeTimeRange: {from: 120, to: 0}
+            model:
+              refId: A
+              expr: 'max(wallet_outbox_unsent{service="wallet-service"})'
+              instant: true
+              range: false
+              intervalMs: 10000
+              maxDataPoints: 120
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+                  operator: {type: and}
+                  query: {params: [B]}
+                  reducer: {type: last, params: []}
+                  type: query
+      - uid: wallet-errors
+        title: Wallet HTTP server errors
+        condition: B
+        for: 10s
+        noDataState: OK
+        execErrState: KeepLast
+        labels: {service: wallet-service, environment: local, severity: high}
+        annotations:
+          summary: Wallet HTTP server errors
+        data:
+          - refId: A
+            datasourceUid: wallet-prom
+            relativeTimeRange: {from: 120, to: 0}
+            model:
+              refId: A
+              expr: 'sum(increase(payment_events_total{service="wallet-service",event="HTTP_ERROR"}[1m]))'
+              instant: true
+              range: false
+              intervalMs: 10000
+              maxDataPoints: 120
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+                  operator: {type: and}
+                  query: {params: [B]}
+                  reducer: {type: last, params: []}
+                  type: query
+      - uid: wallet-unavailable
+        title: Wallet scrape failed
+        condition: B
+        for: 1m
+        noDataState: OK
+        execErrState: KeepLast
+        labels: {service: wallet-service, environment: local, severity: high}
+        annotations:
+          summary: Wallet scrape failed
+        data:
+          - refId: A
+            datasourceUid: wallet-prom
+            relativeTimeRange: {from: 120, to: 0}
+            model:
+              refId: A
+              expr: '1 - min(up{service="wallet-service"})'
+              instant: true
+              range: false
+              intervalMs: 10000
+              maxDataPoints: 120
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+                  operator: {type: and}
+                  query: {params: [B]}
+                  reducer: {type: last, params: []}
+                  type: query
+      - uid: wallet-callback
+        title: Bank callback retry
+        condition: B
+        for: 10s
+        noDataState: OK
+        execErrState: KeepLast
+        labels: {service: financial-gateway-simulator, environment: local, severity: warning}
+        annotations:
+          summary: Bank callback retry
+        data:
+          - refId: A
+            datasourceUid: wallet-prom
+            relativeTimeRange: {from: 120, to: 0}
+            model:
+              refId: A
+              expr: 'sum(increase(payment_events_total{service="financial-gateway-simulator",event="CALLBACK_RETRY"}[1m]))'
+              instant: true
+              range: false
+              intervalMs: 10000
+              maxDataPoints: 120
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: {type: gt, params: [0]}
+                  operator: {type: and}
+                  query: {params: [B]}
+                  reducer: {type: last, params: []}
+                  type: query
